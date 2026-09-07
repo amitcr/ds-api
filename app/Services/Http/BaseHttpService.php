@@ -12,6 +12,12 @@ class BaseHttpService
 {
     protected $http;
 
+    /**
+     * GraphQL client — always instantiated; service methods migrated to the
+     * GraphQL scoring engine call through this instead of the REST verbs above.
+     */
+    protected ?BaseGraphQLService $graphqlClient = null;
+
     public function __construct(?Factory $factory = null)
     {
         $factory = $factory ?? new Factory();
@@ -34,6 +40,47 @@ class BaseHttpService
         }
 
         $this->http = $request;
+
+        $this->graphqlClient = new BaseGraphQLService();
+    }
+
+    /**
+     * Human-readable message from the last failed GraphQL call, or null on success.
+     */
+    public function getLastError(): ?string
+    {
+        return $this->graphqlClient ? $this->graphqlClient->getLastError() : null;
+    }
+
+    /**
+     * Sets the locale sent as X-Lang on subsequent GraphQL calls from this service.
+     *
+     * Pass the assessment's language (e.g. 'ja') so translated survey/choice content is
+     * returned. Chainable: $service->setLang($lang)->getPDFReportSnapshot($sessionId).
+     *
+     * @param  string $lang Language code; empty or 'en' omits the header.
+     * @return $this
+     */
+    public function setLang(string $lang = ''): self
+    {
+        if ($this->graphqlClient) {
+            $this->graphqlClient->setLang($lang);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Returns a placeholder response for GraphQL methods that are not yet implemented.
+     * Callers see a clear signal instead of a silent null or a REST fallback.
+     */
+    protected function graphqlNotImplemented(string $operation): object
+    {
+        return (object) [
+            '_graphql_todo' => true,
+            'operation'     => $operation,
+            'message'       => "GraphQL implementation pending for [{$operation}].",
+        ];
     }
 
     protected function withHeaders(array $headers)

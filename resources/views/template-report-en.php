@@ -1,16 +1,22 @@
-<?php 
+<?php
+// The engine ranks temperaments as DISC letters (D/I/S/C). The legacy names are kept
+// for $first_content/$sec_content/$trd_content so the reference blend list below still
+// reads the way it always has; the rendered letters and wording come from
+// mytemp_temperament_parts() instead of matching on those names.
+$_disc_to_temperament = ['D' => 'Choleric', 'I' => 'Sanguine', 'S' => 'Phlegmatic', 'C' => 'Melancholy'];
+
 if((isset($override) && $override == true)){
-	$assessmentResults->overrides = $assessmentResults->overrides[0];
-	$first_content = ucwords(strtolower($assessmentResults->overrides->details->rankedTemperaments[0]) );
-	$sec_content = ucwords(strtolower($assessmentResults->overrides->details->rankedTemperaments[1]));
-	$trd_content = ucwords(strtolower($assessmentResults->overrides->details->rankedTemperaments[2]));
+	$assessmentResults->overrides = $assessmentResults->coachOverrides[0];
+	$_ranked = $assessmentResults->overrides->rankedTemperaments ?? [];
 }else{
-	$first_content = ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[0]) );
-	$sec_content = ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[1]));
-	$trd_content = ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[2]));
+	$_ranked = $assessmentResults->preferenceRankedTemperaments ?? [];
 }
 
-$report_pattern = (isset($override) && $override == true) ? ucwords(strtolower($assessmentResults->overrides->details->patternTitle)):  ucwords(strtolower($assessmentResults->details->preferencePatternTitle));
+$first_content = $_disc_to_temperament[ strtoupper( $_ranked[0] ?? '' ) ] ?? '';
+$sec_content   = $_disc_to_temperament[ strtoupper( $_ranked[1] ?? '' ) ] ?? '';
+$trd_content   = $_disc_to_temperament[ strtoupper( $_ranked[2] ?? '' ) ] ?? '';
+
+$report_pattern = (isset($override) && $override == true) ? ucwords(strtolower($assessmentResults->overrides->patternTitle)):  ucwords(strtolower($assessmentResults->preferencePatternTitle));
 
 /*
 // D-I = Executive
@@ -83,44 +89,18 @@ $report_pattern = "Analyst";
 /*
 */
 
+$Top_one = $Top_two = $Top_trd = '';
+$Top_one_label = $Top_two_label = $Top_trd_label = '';
 $first_temperament = $second_temperament = '';
-if($first_content=="Choleric"){
-	$Top_one = "D";
-    $first_temperament = "Dominance";
-}else if($first_content=="Sanguine"){
-	$Top_one = "I";
-    $first_temperament = "Influence";
-}else if($first_content=="Phlegmatic"){
-	$Top_one = "S";
-    $first_temperament = "Steadiness";
-}else if($first_content=="Melancholy"){
-	$Top_one = "C";
-    $first_temperament = "Compliance";
-}
 
-if($sec_content=="Choleric"){
-	$Top_two = "D";
-    $second_temperament = "Dominance";
-}else if($sec_content=="Sanguine"){
-	$Top_two = "I";
-    $second_temperament = "Influence";
-}else if($sec_content=="Phlegmatic"){
-	$Top_two = "S";
-    $second_temperament = "Steadiness";
-}else if($sec_content=="Melancholy"){
-	$Top_two = "C";
-    $second_temperament = "Compliance";
-}
+// Ranked temperaments are already D/I/S/C — resolve their parts via the shared helper.
+$_p1 = mytemp_temperament_parts($_ranked[0] ?? '');
+$_p2 = mytemp_temperament_parts($_ranked[1] ?? '');
+$_p3 = mytemp_temperament_parts($_ranked[2] ?? '');
 
-if($trd_content=="Choleric"){
-	$Top_trd = "D";
-}else if($trd_content=="Sanguine"){
-	$Top_trd = "I";
-}else if($trd_content=="Phlegmatic"){
-	$Top_trd = "S";
-}else if($trd_content=="Melancholy"){
-	$Top_trd = "C";
-}
+$Top_one = $_p1['letter']; $Top_one_label = $_p1['label']; $first_temperament  = $_p1['name'];
+$Top_two = $_p2['letter']; $Top_two_label = $_p2['label']; $second_temperament = $_p2['name'];
+$Top_trd = $_p3['letter']; $Top_trd_label = $_p3['label'];
 
 
 if(isJapanese($participantFirstName)){

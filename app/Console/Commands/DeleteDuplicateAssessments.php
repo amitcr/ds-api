@@ -17,7 +17,7 @@ use Carbon\Carbon;
 class DeleteDuplicateAssessments implements CommandInterface
 {
     public $signature = 'assessments:delete-duplicates';
-    public $description = 'Sync Assessment stats with the google sheet.';
+    public $description = 'Purge temporary participants and their data at 1, 30 and 180 day windows.';
 
     public function handle($arguments)
     {

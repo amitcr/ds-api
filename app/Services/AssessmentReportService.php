@@ -12,6 +12,7 @@ use App\Services\Api\SelfAssessmentChoicesService;
 use App\Services\Api\SelfAssessmentPatternsService;
 use App\Services\Api\NeedsAssessmentResponsesService;
 use App\Services\Api\NeedsAssessmentChoicesService;
+use App\Services\Api\ParticipantSessionsService;
 use App\Core\Mail\Mail;
 use App\Core\Logger;
 use App\Core\Config;
@@ -27,6 +28,7 @@ class AssessmentReportService
     protected $selfAssessmentPatternsService;
     protected $needsAssessmentResponsesService;
     protected $needsAssessmentChoicesService;
+    protected $participantSessionsService;
 
     public function __construct(){
         $this->selfAssessmentResultsService = new SelfAssessmentResultsService();
@@ -35,59 +37,101 @@ class AssessmentReportService
         $this->selfAssessmentPatternsService = new SelfAssessmentPatternsService();
         $this->needsAssessmentResponsesService = new NeedsAssessmentResponsesService();
         $this->needsAssessmentChoicesService = new NeedsAssessmentChoicesService();
+        $this->participantSessionsService = new ParticipantSessionsService();
     }
 
-    public function generateReport($assessments, $type = 'collection'){
+    public function generateReport($assessments, $attr = [], $type = 'collection'){
         Logger::info("generateReport Request came from " . $type . " source", (array) $assessments);
         $chartImageMissingAssessments = [];
         foreach($assessments as $assessment){
             $participantName = get_assessment_participant_name($assessment);
             $participantFirstName = get_assessment_participant_name($assessment, 'first');
-           
-            $personalReportName = $assessment->assessment_id."-".trim(str_replace(" ", "-", $participantName)).'-'. date("m-d-Y", strtotime($assessment->created_at)).".pdf";
 
-            $personalFilePath = PROJECT_ROOT.'/assessments/pdf/'.$personalReportName;
+            $override = false;
+            if(!empty($attr)){
+                if(isset($attr['override']) && !empty($attr['override'])){
+                    $override = true;
+                }
+            }
+            Logger::info('Assessment override Status '. $assessment->assessment_id .' ' .$override);
 
-            if($assessment->pdf_status == 1 && file_exists($personalFilePath))
+            // review_id identifies the review ROW; its per-assessment `version` drives the
+            // PDF/chart "-v{n}" naming and the coach override entry.
+            $reviewId = (isset($attr['review_id']) && !empty($attr['review_id'])) ? (int) $attr['review_id'] : null;
+            $reviewRow = null;
+            $coach_override_id = '';
+            $reviewVersion = null;
+            if ($override && !empty($reviewId)) {
+                $reviewRow = \App\Models\AssessmentReviewModel::find($reviewId);
+                $coach_override_id = ($reviewRow && !empty($reviewRow->coach_override_id)) ? $reviewRow->coach_override_id : '';
+                $reviewVersion     = ($reviewRow && !empty($reviewRow->version)) ? (int) $reviewRow->version : null;
+            }
+
+            $versionSuffix = ($override && !empty($reviewVersion)) ? '-v'.$reviewVersion : '';
+            $personalReportName = $assessment->assessment_id."-".trim(str_replace(" ", "-", $participantName)).'-'. date("m-d-Y", strtotime($assessment->created_at)).$versionSuffix.".pdf";
+
+            $personalFilePath = ($override == true) ? PROJECT_ROOT.'/assessments/override/pdf/'.$personalReportName : PROJECT_ROOT.'/assessments/pdf/'.$personalReportName;
+
+            if( ($override == false) && ($assessment->pdf_status == 1 && file_exists($personalFilePath)) )
                 continue;
 
-            
+            if( ($override == true) && (file_exists($personalFilePath)) )
+                continue;
+
             // Validate if PDF file already created or not
             if(file_exists($personalFilePath)){
                 Logger::info('Assessment Report already exists for '.$assessment->assessment_id);
-                $assessment->pdf_status = 1;   
+                $assessment->pdf_status = 1;
                 $assessment->save();
                 continue;
             }
 
-            if(get_assessment_chart_image($assessment->assessment_id) && get_assessment_chart_image($assessment->assessment_id, 'single')){
+            if(get_assessment_chart_image($assessment->assessment_id, '', '', $override, $reviewVersion) && get_assessment_chart_image($assessment->assessment_id, 'single', '', $override, $reviewVersion)){
                 Logger::info('Generating Assessment Report for '.$assessment->assessment_id);
+
+                // DS-only: the report language, which selects the template and drives the
+                // translated-pattern lookup below. FT is English-only and has neither.
                 $assessmentRelationship = AssessmentRelationshipModel::where(['assessment_id' => $assessment->assessment_id])->first();
                 $lang = !empty($assessmentRelationship) ? $assessmentRelationship->lang : 'en';
-                
-                $assessmentResults = $this->selfAssessmentResultsService->getById($assessment->assessment_result_id);
+
+                // Single GraphQL snapshot replaces all previous multi-step fetches.
+                $snapshot = $this->participantSessionsService->getPDFReportSnapshot($assessment->session_id);
+                if (empty($snapshot)) {
+                    Logger::info('Failed to fetch PDF report snapshot for assessment ' . $assessment->assessment_id);
+                    continue;
+                }
+
+                $assessmentResults = $snapshot->selfAssessmentResults->data[0] ?? null;
+
+                // DS-only: translate archetype/pattern titles for non-English reports. The scoring
+                // engine exposes no translation for pattern titles, so they are mapped locally
+                // against the pattern set.
+                // NOTE: this needs $assessmentResults->graderId, which the snapshot query does not
+                // request — ja titles currently fall back to English. Tracked to fix separately.
                 if($lang != 'en'){
                     // Get English patterns (base set to map IDs)
                     $englishPatterns = $this->selfAssessmentPatternsService->list([
-                        'graderId' => $assessmentResults->graderId,
+                        'graderId' => $assessmentResults->graderId ?? '',
                         'lang'     => 'en'
                     ]);
 
                     // Build title → ID map
                     $patternMap = [];
-                    foreach ($englishPatterns->data as $pattern) {
-                        $patternMap[trimAndLowerString($pattern->title)] = $pattern->id;
+                    if (!empty($englishPatterns->data)) {
+                        foreach ($englishPatterns->data as $pattern) {
+                            $patternMap[trimAndLowerString($pattern->title)] = $pattern->id;
+                        }
                     }
 
                     // Collect all titles we need translations for
                     $titlesToTranslate = [
-                        $assessmentResults->details->preferencePatternTitle ?? '',
-                        $assessmentResults->details->socialPatternTitle ?? '',
-                        $assessmentResults->details->historicalPatternTitle ?? '',
+                        $assessmentResults->preferencePatternTitle ?? '',
+                        $assessmentResults->socialPatternTitle ?? '',
+                        $assessmentResults->historicalPatternTitle ?? '',
                     ];
 
-                    if (!empty($assessmentResults->overrides[0]->details->patternTitle)) {
-                        $titlesToTranslate[] = $assessmentResults->overrides[0]->details->patternTitle;
+                    if (!empty($assessmentResults->coachOverrides[0]->patternTitle)) {
+                        $titlesToTranslate[] = $assessmentResults->coachOverrides[0]->patternTitle;
                     }
 
                     // Extract IDs
@@ -101,17 +145,24 @@ class AssessmentReportService
 
                     // Only fetch translated patterns if lang ≠ en
                     $translatedPatterns = [];
-                    if ($lang !== 'en' && !empty($requiredIds)) {
+                    if (!empty($requiredIds)) {
                         $translatedPatterns = $this->selfAssessmentPatternsService->list([
-                            'graderId' => $assessmentResults->graderId,
+                            'graderId' => $assessmentResults->graderId ?? '',
                             'id[$in]'  => $requiredIds,
                             'lang'     => $lang
                         ]);
                     }
 
-                    if(empty($translatedPatterns)){
-                        Logger::error("translatedPatterns is empty for assessment_id: ".$assessment->assessment_id);
-                        continue;
+                    // Translated titles are best-effort, not a precondition for the report. The
+                    // scoring engine still returns English titles for every requested language
+                    // (raised with the engine team), and the snapshot query omits graderId, so
+                    // this lookup usually comes back empty. Everything else about the report is
+                    // correct in the target language, so fall through with the English titles
+                    // rather than abandoning the PDF — an empty map simply leaves the titles as
+                    // they are below.
+                    if(empty($translatedPatterns->data)){
+                        Logger::info("No '{$lang}' pattern titles available for assessment_id: ".$assessment->assessment_id." - rendering with English titles.");
+                        $translatedPatterns = (object) ['data' => []];
                     }
 
                     // Build ID → translated title map
@@ -126,80 +177,60 @@ class AssessmentReportService
                         if (isset($patternMap[$titleKey])) {
                             $id = $patternMap[$titleKey];
                             if (isset($translatedMap[$id])) {
-                                if ($titleKey === trimAndLowerString($assessmentResults->details->preferencePatternTitle)) {
-                                    $assessmentResults->details->preferencePatternTitle = $translatedMap[$id];
+                                if ($titleKey === trimAndLowerString($assessmentResults->preferencePatternTitle)) {
+                                    $assessmentResults->preferencePatternTitle = $translatedMap[$id];
                                 }
-                                if ($titleKey === trimAndLowerString($assessmentResults->details->socialPatternTitle)) {
-                                    $assessmentResults->details->socialPatternTitle = $translatedMap[$id];
+                                if ($titleKey === trimAndLowerString($assessmentResults->socialPatternTitle)) {
+                                    $assessmentResults->socialPatternTitle = $translatedMap[$id];
                                 }
-                                if ($titleKey === trimAndLowerString($assessmentResults->details->historicalPatternTitle)) {
-                                    $assessmentResults->details->historicalPatternTitle = $translatedMap[$id];
+                                if ($titleKey === trimAndLowerString($assessmentResults->historicalPatternTitle)) {
+                                    $assessmentResults->historicalPatternTitle = $translatedMap[$id];
                                 }
-                                if (!empty($assessmentResults->overrides[0]->details->patternTitle) &&
-                                    $titleKey === trimAndLowerString($assessmentResults->overrides[0]->details->patternTitle)) {
-                                    $assessmentResults->overrides[0]->details->patternTitle = $translatedMap[$id];
+                                if (!empty($assessmentResults->coachOverrides[0]->patternTitle) &&
+                                    $titleKey === trimAndLowerString($assessmentResults->coachOverrides[0]->patternTitle)) {
+                                    $assessmentResults->coachOverrides[0]->patternTitle = $translatedMap[$id];
                                 }
                             }
                         }
                     }
                 }
 
-                $selfChoicesResponse = $this->selfAssessmentResponsesService->list(['participantSessionId' => $assessment->session_id]);
-                if(!isset($selfChoicesResponse->data) || empty($selfChoicesResponse->data)){
-                    continue;
-                }
+                // --- Page 28: Self Assessment Choices ---
+                $dMostChoices  = $iMostChoices  = $sMostChoices  = $cMostChoices  = [];
+                $dLeastChoices = $iLeastChoices = $sLeastChoices = $cLeastChoices = [];
 
-                $dMostChoices = $iMostChoices = $sMostChoices = $cMostChoices = array();
-                $dLeastChoices = $iLeastChoices = $sLeastChoices = $cLeastChoices = array();
-
-                $queryParams = [];
-                foreach($selfChoicesResponse->data as $index=>$choicedata){
-                    $queryParams[] = 'questionId[$in]='.$choicedata->questionId;
-                }
-                
-                if(empty($queryParams)){
-                    continue;
-                }
-
-                $queryParams[] = '$limit=10000000';
-                $queryParams[] = 'lang='.$lang;
-                $selfAssessmentChoices = $this->selfAssessmentChoicesService->listByQueryParams( $queryParams );
-                if(!isset($selfAssessmentChoices->data) || empty($selfAssessmentChoices->data)){
-                    continue;
-                }
-                
-                foreach($selfChoicesResponse->data as $index=>$choicedata){
-                    // pr($choicedata); die;
-                    $MostarrayKey = array_search($choicedata->mostChoiceId, array_column($selfAssessmentChoices->data, "id") );
-                    $LeastarrayKey = array_search($choicedata->leastChoiceId, array_column($selfAssessmentChoices->data, "id") );
-                    
-                    if($MostarrayKey!== false){
-                        if(strtolower($selfAssessmentChoices->data[$MostarrayKey]->temperament) == "choleric"){
-                            $dMostChoices[] = $selfAssessmentChoices->data[$MostarrayKey];
-                        }else if(strtolower($selfAssessmentChoices->data[$MostarrayKey]->temperament) == "sanguine"){
-                            $iMostChoices[] = $selfAssessmentChoices->data[$MostarrayKey];
-                        }else if(strtolower($selfAssessmentChoices->data[$MostarrayKey]->temperament) == "phlegmatic"){
-                            $sMostChoices[] = $selfAssessmentChoices->data[$MostarrayKey];						
-                        }else if(strtolower($selfAssessmentChoices->data[$MostarrayKey]->temperament) == "melancholy"){
-                            $cMostChoices[] = $selfAssessmentChoices->data[$MostarrayKey];
+                $selfResponses = $snapshot->selfAssessmentResponses->data ?? [];
+                foreach ($selfResponses as $selfResponse) {
+                    if (!empty($selfResponse->mostChoice)) {
+                        $temperament = strtoupper($selfResponse->leastChoice->temperament ?? '');
+                        switch ($temperament) {
+                            case 'D': $dMostChoices[] = $selfResponse->mostChoice; break;
+                            case 'I': $iMostChoices[] = $selfResponse->mostChoice; break;
+                            case 'S': $sMostChoices[] = $selfResponse->mostChoice; break;
+                            case 'C': $cMostChoices[] = $selfResponse->mostChoice; break;
                         }
                     }
-                    if($LeastarrayKey!== false){
-                        if(strtolower($selfAssessmentChoices->data[$LeastarrayKey]->temperament) == "choleric"){
-                            $dLeastChoices[] = $selfAssessmentChoices->data[$LeastarrayKey];
-                        }else if(strtolower($selfAssessmentChoices->data[$LeastarrayKey]->temperament) == "sanguine"){
-                            $iLeastChoices[] = $selfAssessmentChoices->data[$LeastarrayKey];
-                        }else if(strtolower($selfAssessmentChoices->data[$LeastarrayKey]->temperament) == "phlegmatic"){
-                            $sLeastChoices[] = $selfAssessmentChoices->data[$LeastarrayKey];
-                        }else if(strtolower($selfAssessmentChoices->data[$LeastarrayKey]->temperament) == "melancholy"){
-                            $cLeastChoices[] = $selfAssessmentChoices->data[$LeastarrayKey];
+                    if (!empty($selfResponse->leastChoice)) {
+                        $temperament = strtoupper($selfResponse->leastChoice->temperament ?? '');
+                        switch ($temperament) {
+                            case 'D': $dLeastChoices[] = $selfResponse->leastChoice; break;
+                            case 'I': $iLeastChoices[] = $selfResponse->leastChoice; break;
+                            case 'S': $sLeastChoices[] = $selfResponse->leastChoice; break;
+                            case 'C': $cLeastChoices[] = $selfResponse->leastChoice; break;
                         }
                     }
                 }
 
-                $needsAssessmentChoices = $this->fetchNeedsAssessmentChoices($assessment, $lang);
-                if(empty($needsAssessmentChoices))
-                    continue;
+                // --- Page 29: Needs Assessment Choices (sorted by priority ascending) ---
+                $needsResponses = $snapshot->needsAssessmentResponses->data ?? [];
+                usort($needsResponses, function ($a, $b) {
+                    return (int) ($a->priority ?? 0) - (int) ($b->priority ?? 0);
+                });
+                $needsAssessmentChoices       = new \stdClass();
+                $needsAssessmentChoices->data = array_values(array_filter(array_map(
+                    function ($r) { return $r->choice ?? null; },
+                    $needsResponses
+                )));
 
                 $promotionalCoupon = null;
                 $isPromotional = get_settings_option('affcp_settings.is_promotional');
@@ -209,78 +240,110 @@ class AssessmentReportService
                         $promotionalCoupon = CouponModel::where(['coupon_code' => $promotionCouponCode])->first();
                     }
                 }
-                
-                
-                
-                // pr($needsAssessmentChoices); die;
-                // Render the template with PHP variables
+
+                // Render the template with PHP variables. DS keeps one template per language,
+                // falling back to English for any language without its own layout yet.
+                $reportTemplate = PROJECT_ROOT . "/api/resources/views/template-report-{$lang}.php";
+                if (!file_exists($reportTemplate)) {
+                    Logger::info("No report template for '{$lang}', using English for assessment_id: ".$assessment->assessment_id);
+                    $reportTemplate = PROJECT_ROOT . '/api/resources/views/template-report-en.php';
+                }
+
                 ob_start();
-                include PROJECT_ROOT . "/api/resources/views/template-report-{$lang}.php";
+                include $reportTemplate;
                 $personalReportHtml = ob_get_clean();
 
                 $this->createPDFReportFile($personalFilePath, $personalReportHtml, ['layout' => array(215,307), 'spacing' => array(0,0,0,0)]);
-                
+
+                // Mark this validation's report as generated on the review row.
+                if ($override && !empty($reviewId)) {
+                    \App\Models\AssessmentReviewModel::where('id', $reviewId)->update([
+                        'pdf_generated' => 1,
+                        'pdf_filename'  => $personalReportName,
+                        'updated_at'    => date('Y-m-d H:i:s'),
+                    ]);
+                }
+
                 $holdReport = false;
+                $coupon     = null;
                 // Valdiate If Manager Report Required
                 $assessmentCoupon = CouponTrackingModel::where(['assessment_id' => $assessment->assessment_id, 'usage_status' => 'completed'])->orderBy('id', 'ASC')->first();
-                // Logger::info("Assessment Coupons ", (array) $assessmentCoupon);
                 if(!empty($assessmentCoupon)){
                     $coupon = CouponModel::with('user','affiliate','company')->find($assessmentCoupon->coupon_id);
-                    if(!empty($coupon)){                        
+                    if(!empty($coupon)){
                         $holdReport = $coupon->hold_report ??0;
                         $managerReportName = $managerFilePath = '';
-                        if($coupon->manager_report == 1){
+
+                        // Manager report applies when the coupon enables it OR the assessment was marked
+                        // manager-enabled by an on-demand "Create Manager Report" request (so future
+                        // validations keep generating their manager version too).
+                        $managerReportEnabled = ($coupon->manager_report == 1)
+                            || ( ! empty($assessment->details) && ! empty($assessment->details->manager_report_enabled) );
+
+                        if($managerReportEnabled){
                             Logger::info("Genrating Assessment Manager Report ");
-                            $managerReportName = $assessment->assessment_id."-".trim(str_replace(" ", "-", $participantName)).'-'. date("m-d-Y", strtotime($assessment->created_at))."-Manager-Report.pdf";
-                            $managerFilePath = PROJECT_ROOT.'/assessments/pdf/'.$managerReportName;
-                            if(!file_exists($managerFilePath)){
-                                if($lang != "en"){
-                                    $assessmentResults = $this->selfAssessmentResultsService->getById($assessment->assessment_result_id);
-                                    $needsAssessmentChoices = $this->fetchNeedsAssessmentChoices($assessment, 'en');                                    
-                                }
-                                // Render the template with PHP variables
-                                ob_start();
-                                include PROJECT_ROOT . '/api/resources/views/template-manager-report.php';
-                                $managerReportHtml = ob_get_clean();
 
-                                $this->createPDFReportFile($managerFilePath, $managerReportHtml, ['layout' => 'A4', 'spacing' => array(10, 5, 10, 5)]);
+                            // Single source of manager-report generation (also used by GenerateManagerReportJob).
+                            $managerResult = $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot);
+                            if (is_array($managerResult)) {
+                                $managerReportName = $managerResult['name'];
+                                $managerFilePath   = $managerResult['path'];
 
-                                $managerEmails = CouponManagerModel::with('user')->where('coupon_id', $coupon->coupon_id)->get()->pluck('user.user_email')->toArray();
-                                if(!empty($managerEmails)){
-                                    $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : implode(",",$managerEmails);
-                                    if(!empty($sendTo)){
-                                        Mail::send($sendTo, 'New Assessment Profile', 'manager-assessment-notification', ['assessment' => $assessment, 'coupon' => $coupon, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName , 'managerFilePath' => $managerFilePath, 'managerReportName' => $managerReportName, "participantName" => $participantName]);
-                                    }            
+                                // Manager email only on the original run, and only when just generated.
+                                if (!$override && !empty($managerResult['generated'])) {
+                                    $managerEmails = CouponManagerModel::with('user')->where('coupon_id', $coupon->coupon_id)->get()->pluck('user.user_email')->toArray();
+                                    if(!empty($managerEmails)){
+                                        $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : implode(",",$managerEmails);
+                                        if(!empty($sendTo)){
+                                            Mail::send($sendTo, 'New Assessment Profile', 'manager-assessment-notification', ['assessment' => $assessment, 'coupon' => $coupon, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName , 'managerFilePath' => $managerFilePath, 'managerReportName' => $managerReportName, "participantName" => $participantName]);
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $coupon->user->user_email;
-                        if(!empty($sendTo)){
-                            Mail::send($sendTo, 'New Assessment Profile', 'affiliate-company-assessment-notification', ['assessment' => $assessment, 'coupon' => $coupon, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName , 'managerFilePath' => $managerFilePath, 'managerReportName' => $managerReportName, "participantName" => $participantName]);
-                        }
-
-                        if(!empty($coupon->other_recipients)){
-                            $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $coupon->other_recipients;
+                        if(!$override){
+                            $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $coupon->user->user_email;
                             if(!empty($sendTo)){
-                                Mail::send($sendTo, 'New Assessment Profile', 'assessment-notification-recipients', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, "participantName" => $participantName]);
-                            }   
+                                Mail::send($sendTo, 'New Assessment Profile', 'affiliate-company-assessment-notification', ['assessment' => $assessment, 'coupon' => $coupon, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName , 'managerFilePath' => $managerFilePath, 'managerReportName' => $managerReportName, "participantName" => $participantName]);
+                            }
+
+                            if(!empty($coupon->other_recipients)){
+                                $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $coupon->other_recipients;
+                                if(!empty($sendTo)){
+                                    Mail::send($sendTo, 'New Assessment Profile', 'assessment-notification-recipients', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, "participantName" => $participantName]);
+                                }
+                            }
                         }
                     }
                 }
 
-                if($holdReport == false){
-                    $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $assessment->user->user_email;
-                    if(!empty($sendTo)){
-                        Mail::send($sendTo, 'Your DISC Assessment Profile', 'participant-assessment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, "participantName" => $participantName]);
-                    }
+                // A manager report can also be enabled on demand ("Create Manager Report")
+                // for an assessment that has no coupon at all. The block above is gated on
+                // a completed coupon, so without this a re-validation would produce only the
+                // personal version and silently skip its manager counterpart.
+                if( empty($coupon)
+                    && ! empty($assessment->details)
+                    && ! empty($assessment->details->manager_report_enabled) ){
+
+                    Logger::info("Genrating Assessment Manager Report (enabled on demand, no coupon)");
+                    $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot);
                 }
 
-                if($assessment->payment->end_price > 0){
-                    $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $assessment->user->user_email;
-                    if(!empty($sendTo)){
-                        $assessmentCoupons = CouponTrackingModel::where(['assessment_id' => $assessment->assessment_id, 'usage_status' => 'completed'])->orderBy('id', 'ASC')->get();
-                        Mail::send($sendTo, 'Thank you for your payment', 'assessment-payment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, 'assessmentCoupons' => $assessmentCoupons, 'promotionalCoupon' => $promotionalCoupon, "participantName" => $participantName]);
+                if(!$override){
+                    if($holdReport == false){
+                        $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $assessment->user->user_email;
+                        if(!empty($sendTo)){
+                            Mail::send($sendTo, 'Your DISC Assessment Profile', 'participant-assessment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, "participantName" => $participantName]);
+                        }
+                    }
+
+                    if($assessment->payment->end_price > 0){
+                        $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $assessment->user->user_email;
+                        if(!empty($sendTo)){
+                            $assessmentCoupons = CouponTrackingModel::where(['assessment_id' => $assessment->assessment_id, 'usage_status' => 'completed'])->orderBy('id', 'ASC')->get();
+                            Mail::send($sendTo, 'Thank you for your payment', 'assessment-payment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, 'assessmentCoupons' => $assessmentCoupons, 'promotionalCoupon' => $promotionalCoupon, "participantName" => $participantName, "holdReport" => $holdReport]);
+                        }
                     }
                 }
 
@@ -288,10 +351,15 @@ class AssessmentReportService
                 $assessment->pdf_status = 1;
                 $assessment->save();
             }else{
-                // TODO: 
+                // TODO:
                 $chartImageMissingAssessments[] = $assessment;
             }
         }
+
+        // Ids of assessments whose charts were missing — used by the job worker to HOLD + retry.
+        $missingAssessmentIds = array_map(function ($assessment) {
+            return $assessment->assessment_id;
+        }, $chartImageMissingAssessments);
 
         if(!empty($chartImageMissingAssessments)){
             $sendEmail = false;
@@ -301,13 +369,75 @@ class AssessmentReportService
                 $sendEmail = true;
             }
             if($sendEmail == false)
-                return;
+                return $missingAssessmentIds;
 
             $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : get_settings_option('admin_email');
             if(!empty($sendTo)){
                 Mail::send($sendTo, 'Urgent: Assessment Charts are missing', 'assessment-images-missing', ['assessments' => $chartImageMissingAssessments]);
             }
         }
+
+        return $missingAssessmentIds;
+    }
+
+    public function generateManagerReport($assessment, $override = false, $review = null, $snapshot = null)
+    {
+        $participantName      = ucfirst(get_assessment_participant_name($assessment));
+        $participantFirstName = ucfirst(get_assessment_participant_name($assessment, 'first'));
+
+        // Version + override entry come from the review (only for validated versions).
+        $reviewId          = ($override && $review && !empty($review->id)) ? (int) $review->id : null;
+        $reviewVersion     = ($override && $review && !empty($review->version)) ? (int) $review->version : null;
+        $coach_override_id = ($override && $review && !empty($review->coach_override_id)) ? $review->coach_override_id : '';
+
+        $managerVersionSuffix = ($override && !empty($reviewVersion)) ? '-v'.$reviewVersion : '';
+        $managerReportName    = $assessment->assessment_id."-".trim(str_replace(" ", "-", $participantName)).'-'. date("m-d-Y", strtotime($assessment->created_at))."-Manager-Report".$managerVersionSuffix.".pdf";
+        $managerFilePath      = ($override == true) ? PROJECT_ROOT.'/assessments/override/pdf/'.$managerReportName : PROJECT_ROOT.'/assessments/pdf/'.$managerReportName;
+
+        // Idempotent — skip if this version's manager report already exists.
+        if (file_exists($managerFilePath)) {
+            return ['name' => $managerReportName, 'path' => $managerFilePath, 'generated' => false];
+        }
+
+        // Fetch the snapshot if the caller didn't pass one (e.g. the on-demand job).
+        if (empty($snapshot)) {
+            $snapshot = $this->participantSessionsService->getPDFReportSnapshot($assessment->session_id);
+        }
+        if (empty($snapshot)) {
+            Logger::info('Manager report generation: failed to fetch snapshot for assessment ' . $assessment->assessment_id);
+            return false;
+        }
+
+        $assessmentResults = $snapshot->selfAssessmentResults->data[0] ?? null;
+
+        // Needs Assessment Choices (sorted by priority ascending) — consumed by the template.
+        $needsResponses = $snapshot->needsAssessmentResponses->data ?? [];
+        usort($needsResponses, function ($a, $b) {
+            return (int) ($a->priority ?? 0) - (int) ($b->priority ?? 0);
+        });
+        $needsAssessmentChoices       = new \stdClass();
+        $needsAssessmentChoices->data = array_values(array_filter(array_map(
+            function ($r) { return $r->choice ?? null; },
+            $needsResponses
+        )));
+
+        // Render the template ($override + $coach_override_id + the result/choices are in scope).
+        ob_start();
+        include PROJECT_ROOT . '/api/resources/views/template-manager-report.php';
+        $managerReportHtml = ob_get_clean();
+
+        $this->createPDFReportFile($managerFilePath, $managerReportHtml, ['layout' => 'A4', 'spacing' => array(10, 5, 10, 5)]);
+
+        // Stamp the review row for validated (override) manager reports.
+        if ($override && !empty($reviewId)) {
+            \App\Models\AssessmentReviewModel::where('id', $reviewId)->update([
+                'manager_pdf_generated' => 1,
+                'manager_pdf_filename'  => $managerReportName,
+                'updated_at'            => date('Y-m-d H:i:s'),
+            ]);
+        }
+
+        return ['name' => $managerReportName, 'path' => $managerFilePath, 'generated' => true];
     }
 
     protected function createPDFReportFile(string $filePath = '', string $html = '', array $attributes = []){

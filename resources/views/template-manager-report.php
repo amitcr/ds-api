@@ -4,18 +4,24 @@
  * 
  * @since 1.0.2
  */
+// The engine ranks temperaments as DISC letters (D/I/S/C).
+//
+// Unlike the self reports, this template PRINTS $first_content/$sec_content — the blend
+// heading and the "same temperament combination of X-Y" sentence — so they carry the DISC
+// trait names here (Dominance-Influence), not the four-temperaments names FT prints
+// (Choleric-Sanguine). This is a deliberate DS divergence from FT's copy of this file.
 if((isset($override) && $override == true)){
-	$assessmentResults->overrides = $assessmentResults->overrides[0];
-	$first_content = ucwords(strtolower($assessmentResults->overrides->details->rankedTemperaments[0]) );
-	$sec_content = ucwords(strtolower($assessmentResults->overrides->details->rankedTemperaments[1]));
-	$trd_content = ucwords(strtolower($assessmentResults->overrides->details->rankedTemperaments[2]));
+	$assessmentResults->overrides = $assessmentResults->coachOverrides[0];
+	$_ranked = $assessmentResults->overrides->rankedTemperaments ?? [];
 }else{
-	$first_content = ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[0]) );
-	$sec_content = ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[1]));
-	$trd_content = ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[2]));
+	$_ranked = $assessmentResults->preferenceRankedTemperaments ?? [];
 }
 
-$report_pattern = (isset($override) && $override == true) ? ucwords(strtolower($assessmentResults->overrides->details->patternTitle)):  ucwords(strtolower($assessmentResults->details->preferencePatternTitle));
+$first_content = mytemp_temperament_parts($_ranked[0] ?? '')['name'];
+$sec_content   = mytemp_temperament_parts($_ranked[1] ?? '')['name'];
+$trd_content   = mytemp_temperament_parts($_ranked[2] ?? '')['name'];
+
+$report_pattern = (isset($override) && $override == true) ? ucwords(strtolower($assessmentResults->overrides->patternTitle)):  ucwords(strtolower($assessmentResults->preferencePatternTitle));
 
 /*
 // D-I = Executive
@@ -88,35 +94,10 @@ $report_pattern = "Analyst";
 
 $the_report_pattern = "The ".$report_pattern;
 
-if($first_content=="Choleric"){
-	$Top_one = "D";
-}else if($first_content=="Sanguine"){
-	$Top_one = "I";
-}else if($first_content=="Phlegmatic"){
-	$Top_one = "S";
-}else if($first_content=="Melancholy"){
-	$Top_one = "C";
-}
-
-if($sec_content=="Choleric"){
-	$Top_two = "D";
-}else if($sec_content=="Sanguine"){
-	$Top_two = "I";
-}else if($sec_content=="Phlegmatic"){
-	$Top_two = "S";
-}else if($sec_content=="Melancholy"){
-	$Top_two = "C";
-}
-
-if($trd_content=="Choleric"){
-	$Top_trd = "D";
-}else if($trd_content=="Sanguine"){
-	$Top_trd = "I";
-}else if($trd_content=="Phlegmatic"){
-	$Top_trd = "S";
-}else if($trd_content=="Melancholy"){
-	$Top_trd = "C";
-}
+// Ranked temperaments are already D/I/S/C — resolve their parts via the shared helper.
+$Top_one = mytemp_temperament_parts($_ranked[0] ?? '')['letter'];
+$Top_two = mytemp_temperament_parts($_ranked[1] ?? '')['letter'];
+$Top_trd = mytemp_temperament_parts($_ranked[2] ?? '')['letter'];
 
 
 ?>
@@ -243,7 +224,7 @@ p{color:#555655; font-family: 'proxima_novaregular';font-size: 1.5em;line-height
 				<table style="width: 100%; display:inline-block;margin-top:0px;">
 					<tr style="margin-top:0px;">
 						<td align="center" style="width: 100%; display:inline-block;margin-top:0px;">
-							<h3 style="font-size: 20pt;margin-bottom: 0px; padding-top:0px; margin-top:0px; line-height:20pt;"><?=$particiapnt_first_name?>'s temperament combination</h3>
+							<h3 style="font-size: 20pt;margin-bottom: 0px; padding-top:0px; margin-top:0px; line-height:20pt;"><?=$participantFirstName?>'s temperament combination</h3>
 						</td>
 					</tr>
 					<tr>
@@ -1412,11 +1393,11 @@ p{color:#555655; font-family: 'proxima_novaregular';font-size: 1.5em;line-height
 				
 				<p style="color: #555655;font-family: 'proxima_novaregular';font-size: 12pt;line-height: 18px;margin:0px;margin-bottom:15px;padding:0px 15px">It is very important for leaders and managers to understand each person’s needs.  When these “Core Needs” and “Individual Needs” are met, it creates a positive feeling of acceptance and importance in the individual. If these needs are not met, the individual will feel frustrated and not understood, and will not perform at their best.</p>
 				
-				<p style="color: #555655;font-family: 'proxima_novaregular';font-size: 12pt;line-height: 18px;margin:0px;margin-bottom:15px;padding:0px 15px">Everyone desires their temperament needs be met. Below are the temperament needs that <?=$participantName?> selected. Meeting these needs shows you not only understand <?=$particiapnt_first_name?> but you also value this person.</p>
+				<p style="color: #555655;font-family: 'proxima_novaregular';font-size: 12pt;line-height: 18px;margin:0px;margin-bottom:15px;padding:0px 15px">Everyone desires their temperament needs be met. Below are the temperament needs that <?=$participantName?> selected. Meeting these needs shows you not only understand <?=$participantFirstName?> but you also value this person.</p>
 				
 				<p style="color: #555655;font-family: 'proxima_novaregular';font-size: 12pt;line-height: 18px;margin:0px; margin-bottom:15px;padding:0px 15px">As a manager, it is important to let the people you are leading know that you are aware of their temperament needs. You may even ask them, “Am I meeting these needs for you?”</p>
 				
-				<p style="color: #555655;font-family: 'proxima_novaregular';font-size: 12pt;line-height: 18px;margin:0px; margin-bottom:15px;padding:0px 15px">Always be thinking, how can I better meet <?=$particiapnt_first_name?>’s needs on an ongoing basis.</p>
+				<p style="color: #555655;font-family: 'proxima_novaregular';font-size: 12pt;line-height: 18px;margin:0px; margin-bottom:15px;padding:0px 15px">Always be thinking, how can I better meet <?=$participantFirstName?>’s needs on an ongoing basis.</p>
 
 				<p style="color: #555655;font-family: 'proxima_novaregular';font-size: 12pt;line-height: 18px;margin:0px; margin-top:15px; margin-bottom:10px;padding:0px 15px"><b style="font-family: 'proxima_novabold';"><?=$participantName?> selected these individual needs: </b></p>
 			</td>			

@@ -8,6 +8,8 @@ use App\Console\Commands\SendReminderEmails;
 use App\Console\Commands\ValidateCoupons;
 use App\Console\Commands\CouponExpiryReminderEmail;
 use App\Console\Commands\CouponAutoRecharge;
+use App\Console\Commands\ResyncCouponUsageCount;
+use App\Console\Commands\MiniUsageReminder;
 use App\Console\Commands\UpcomingAutoRechargeReminder;
 use App\Console\Commands\AbandonedAssessmentFollowUp;
 use App\Console\Commands\GenerateAssessmentReport;
@@ -30,6 +32,11 @@ class Kernel extends CronKernel
 
         $schedule->command('coupons:coupon-auto-recharge')->everyMinute();
         $schedule->command('coupons:expire-status')->dailyAt('06:00')->timezone('UTC');
+        // Self-healing recount of the denormalised coupons.usage_count. Runs after
+        // expire-status so it corrects anything that pass leaves behind.
+        $schedule->command('coupons:resync-usage-count')->dailyAt('06:10')->timezone('UTC');
+        // 16:05, not 16:00, to keep it clear of the two reminder emails already at 16:00.
+        $schedule->command('emails:mini-usage-reminder')->dailyAt('16:05')->timezone('UTC');
 
         $schedule->command('assessments:abandoned-followup')->everyMinute();
         $schedule->command('assessments:generate-report')->everyMinute();
@@ -46,6 +53,8 @@ class Kernel extends CronKernel
         $this->register(ValidateCoupons::class);
         $this->register(CouponExpiryReminderEmail::class);
         $this->register(CouponAutoRecharge::class);
+        $this->register(ResyncCouponUsageCount::class);
+        $this->register(MiniUsageReminder::class);
         $this->register(UpcomingAutoRechargeReminder::class);
         $this->register(AbandonedAssessmentFollowUp::class);
         $this->register(GenerateAssessmentReport::class);

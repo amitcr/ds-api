@@ -24,6 +24,7 @@ class AbandonedAssessmentFollowUp implements CommandInterface
     public $description = 'Send Abandoned Assessment Follow up emails via Mailjet';
 
     protected $contactService;
+    protected $contactDataService;
     protected $manageContactListService;
     protected $selfAssessmentResultsService;
     protected $secondaryListId;
@@ -127,9 +128,9 @@ class AbandonedAssessmentFollowUp implements CommandInterface
 
                 $assessmentResults = $this->selfAssessmentResultsService->getById($assessment->assessment_result_id);
                 if(!empty($assessmentResults) && isset($assessmentResults->id)){
-                    $contactData["Data"][] = ["Name"  =>  "pattern", "Value"  => strtoupper($assessmentResults->details->preferencePatternTitle)];
-                    $contactData["Data"][] = ["Name"  =>  "primary", "Value"  => ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[0]))];
-                    $contactData["Data"][] = ["Name"  =>  "secondary", "Value"  => ucwords(strtolower($assessmentResults->details->preferenceRankedTemperaments[1]))];
+                    $contactData["Data"][] = ["Name"  =>  "pattern", "Value"  => strtoupper($assessmentResults->preferencePatternTitle)];
+                    $contactData["Data"][] = ["Name"  =>  "primary", "Value"  => ucwords(strtolower($assessmentResults->preferenceRankedTemperaments[0]))];
+                    $contactData["Data"][] = ["Name"  =>  "secondary", "Value"  => ucwords(strtolower($assessmentResults->preferenceRankedTemperaments[1]))];
                 }
 
                 $post = PostModel::find(get_settings_option('mytemp_settings.mytemp_mini_report'));

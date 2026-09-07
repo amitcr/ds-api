@@ -15,6 +15,7 @@ use App\Controllers\ParticipantSessionController;
 use App\Controllers\ScoringEngine\ParticipantController as ScoringParticipantController;
 use App\Controllers\ScoringEngine\ParticipantSessionController as ScoringParticipantSessionController;
 use App\Controllers\ScoringEngine\SelfAssessmentResponseController;
+use App\Controllers\ScoringEngine\NeedsAssessmentCompleteController;
 
 /**
  * Global/Shared middlewares can be added in Router via $router->group or by modifying Router::__construct
@@ -102,6 +103,9 @@ $router->group(['prefix' => '/v1', 'middleware' => [CorsMiddleware::class]], fun
         $r->delete('/participant-sessions/{id}', [ScoringParticipantSessionController::class, 'destroySession']);
 
         // Self Assessment Responses routes
+        // Needs Assessment Complete (save choices + complete session)
+        $r->post('/needs-assessment-complete', [NeedsAssessmentCompleteController::class, 'complete']);
+
         $r->get('/self-assessment-responses', [SelfAssessmentResponseController::class, 'index']);
         $r->get('/self-assessment-responses/{id}', [SelfAssessmentResponseController::class, 'show']);
         $r->post('/self-assessment-responses', [SelfAssessmentResponseController::class, 'store']);
