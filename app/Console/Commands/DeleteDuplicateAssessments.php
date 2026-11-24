@@ -9,6 +9,7 @@ use App\Models\AssessmentRelationshipModel;
 use App\Models\CouponTrackingModel;
 use App\Models\AssessmentModel;
 use App\Models\AssessmentPaymentModel;
+use App\Models\ReferralModel;
 use App\Models\UserModel;
 use App\Core\Logger;
 use App\Core\Config;
@@ -46,6 +47,11 @@ class DeleteDuplicateAssessments implements CommandInterface
                         // 2. Bulk delete related data
                         AssessmentRelationshipModel::whereIn('participant_id', $participantIds)->delete();
                         CouponTrackingModel::whereIn('participant_id', $participantIds)->delete();
+                        // Referral rows where the purged participant is the referred visitor or the
+                        // referrer, so the Referrals report only counts assessments that still exist.
+                        ReferralModel::whereIn('participant_id', $participantIds)
+                            ->orWhereIn('referred_by', $participantIds)
+                            ->delete();
                         AssessmentModel::whereIn('participant_id', $participantIds)->delete();
                         AssessmentPaymentModel::whereIn('participant_id', $participantIds)->delete();
 

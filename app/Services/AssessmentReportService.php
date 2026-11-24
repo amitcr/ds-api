@@ -256,14 +256,10 @@ class AssessmentReportService
                     $needsResponses
                 )));
 
-                $promotionalCoupon = null;
-                $isPromotional = get_settings_option('affcp_settings.is_promotional');
-                if($isPromotional == true){
-                    $promotionCouponCode = get_settings_option('affcp_settings.promotional_code');
-                    if(!empty($promotionCouponCode)){
-                        $promotionalCoupon = CouponModel::where(['coupon_code' => $promotionCouponCode])->first();
-                    }
-                }
+                // Referral share block (report end + payment email): the active Promotional Code
+                // when sharing is on, and the participant's signed share-page link.
+                $promotionalCoupon = referral_promotional_coupon();
+                $referralShareUrl  = $promotionalCoupon ? referral_share_page_url($assessment->participant_id) : null;
 
                 // Render the template with PHP variables. DS keeps one template per language,
                 // falling back to English for any language without its own layout yet.
@@ -395,7 +391,7 @@ class AssessmentReportService
                         $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $participantEmail;
                         if(!empty($sendTo)){
                             $assessmentCoupons = CouponTrackingModel::where(['assessment_id' => $assessment->assessment_id, 'usage_status' => 'completed'])->orderBy('id', 'ASC')->get();
-                            Mail::send($sendTo, 'Thank you for your payment', 'assessment-payment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, 'assessmentCoupons' => $assessmentCoupons, 'promotionalCoupon' => $promotionalCoupon, "participantName" => $participantName, "holdReport" => $holdReport, 'personalLink' => $participantLink]);
+                            Mail::send($sendTo, 'Thank you for your payment', 'assessment-payment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, 'assessmentCoupons' => $assessmentCoupons, 'promotionalCoupon' => $promotionalCoupon, 'referralShareUrl' => $referralShareUrl, 'lang' => $lang, "participantName" => $participantName, "holdReport" => $holdReport, 'personalLink' => $participantLink]);
                         }
                     }
                 }
