@@ -422,3 +422,99 @@ if (!function_exists('report_link_text')) {
         return $text;
     }
 }
+
+/* -------------------------------------------------------------------------
+ * Participant code sharing (referral links)
+ *
+ * Plugin 2 signs the referrer's participant ID in every referral link (affcp_referral_signature()
+ * in wp-affiliates-coupons/includes/coupon-functions.php). The report and the payment email link
+ * to the share page the same way, so both sides use the secret in the options table.
+ * ---------------------------------------------------------------------- */
+
+if (!function_exists('referral_secret')) {
+    /**
+     * The secret referral links are signed with (option affcp_referral_secret). Created when
+     * missing, the same way Plugin 2 does; the unique option_name keeps one value if both race.
+     */
+    function referral_secret(): string {
+        $secret = (string) (OptionsModel::where('option_name', 'affcp_referral_secret')->value('option_value') ?? '');
+        if ($secret === '') {
+            $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+            $new = '';
+            for ($i = 0; $i < 64; $i++) {
+                $new .= $chars[random_int(0, strlen($chars) - 1)];
+            }
+            OptionsModel::query()->insertOrIgnore(['option_name' => 'affcp_referral_secret', 'option_value' => $new, 'autoload' => 'yes']);
+            $secret = (string) OptionsModel::where('option_name', 'affcp_referral_secret')->value('option_value');
+        }
+        return $secret;
+    }
+}
+
+if (!function_exists('referral_signature')) {
+    /** 12-hex-character signature for a referrer's participant ID. */
+    function referral_signature($participantId): string {
+        return substr(hash_hmac('sha256', 'referral|' . (int) $participantId, referral_secret()), 0, 12);
+    }
+}
+
+if (!function_exists('referral_promotional_coupon')) {
+    /**
+     * The active Promotional Code when participant sharing is switched on (Plugin 2 settings,
+     * "Refer" tab), otherwise null.
+     */
+    function referral_promotional_coupon() {
+        if (empty(get_settings_option('affcp_settings.is_promotional'))) {
+            return null;
+        }
+        $code = get_settings_option('affcp_settings.promotional_code');
+        if (empty($code)) {
+            return null;
+        }
+        return \App\Models\CouponModel::where('coupon_code', $code)
+            ->where('is_promotional', 1)
+            ->where('status', 'active')
+            ->orderBy('coupon_id', 'desc')
+            ->first();
+    }
+}
+
+if (!function_exists('referral_share_page_url')) {
+    /**
+     * A participant's share page: {home}/{share page slug}/?src={id}q{signature}. The page is the
+     * "Share Code Landing Page" setting; without it, /share/ is used.
+     */
+    function referral_share_page_url($participantId): string {
+        $slug = 'share';
+        $pageId = get_settings_option('affcp_settings.affcp_promotional_code_page');
+        if (!empty($pageId)) {
+            $post = PostModel::find($pageId);
+            if ($post && !empty($post->post_name)) {
+                $slug = $post->post_name;
+            }
+        }
+        $src = (int) $participantId . 'q' . referral_signature($participantId);
+        return rtrim((string) get_settings_option('home'), '/') . '/' . rawurlencode($slug) . '/?src=' . $src;
+    }
+}
+
+if (!function_exists('referral_text')) {
+    /**
+     * Text for the referral blocks in the report and the payment email
+     * (resources/lang/referrals.php). An empty translation falls back to English.
+     */
+    function referral_text(string $key, string $lang = 'en', array $vars = []): string {
+        static $table = null;
+        if ($table === null) {
+            $table = require PROJECT_ROOT . '/api/resources/lang/referrals.php';
+        }
+        $text = $table[$lang][$key] ?? '';
+        if ($text === '') {
+            $text = $table['en'][$key] ?? $key;
+        }
+        foreach ($vars as $name => $value) {
+            $text = str_replace('{' . $name . '}', (string) $value, $text);
+        }
+        return $text;
+    }
+}

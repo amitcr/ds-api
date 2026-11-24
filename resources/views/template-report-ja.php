@@ -22657,6 +22657,25 @@ if(isEnglish($report_pattern)){
                 </p>
             </td>
         </tr>
+
+        <?php
+        // Referral share block: shown when participant sharing is on (see AssessmentReportService).
+        if(isset($promotionalCoupon) && !empty($promotionalCoupon) && !empty($referralShareUrl)){
+            $refVars = ['price' => '$'.$promotionalCoupon->end_price, 'discount' => '$'.$promotionalCoupon->discount_amount];
+        ?>
+        <tr>
+            <td align="left" style="width: 85%; display: inline-block; padding-bottom:30px">
+                <p style="color: #231f20; font-size: 15pt; margin: 0px; line-height: 30px; margin-top:30px; margin-bottom:8px;">
+                    <b><?=addCustomLineBreak(htmlspecialchars(referral_text('report_heading', 'ja')), 30)?></b>
+                </p>
+                <div style="background: #f0f4f7; padding:20px 30px;">
+                    <p style="width:100%; display:inline-block; text-align:left; color: #231f20; font-size: 13pt; margin: 0px; line-height: 26px; margin-bottom:15px;"><?=addCustomLineBreak(htmlspecialchars(referral_text('report_body', 'ja', $refVars)), 32)?></p>
+                    <p style="width:100%; display:inline-block; text-align:left; color: #231f20; font-size: 13pt; margin: 0px; line-height: 26px; word-wrap:break-word; padding-bottom:0px;"><img src="<?=WPAFFCOUPON_PLUGIN_DIR?>/assets/images/share-from-square-solid.png" style="width:3%; display:inline-block;" /><span style="width:5%; display:inline-block;">&nbsp;</span><span style="width:91%; display:inline-block; padding-left:20px;"><b><?=htmlspecialchars(referral_text('link_label', 'ja'))?></b></span></p>
+                    <p style="width:100%; display:inline-block; text-align:left; color: #41afef; font-size: 13pt; margin: 0px; line-height: 22px; word-wrap:break-word; margin-top:5px; padding:0px;"><a href="<?=htmlspecialchars($referralShareUrl)?>" style="color: #41afef; text-decoration:none;"><span style="color: #41afef;"><?=htmlspecialchars($referralShareUrl)?></span></a></p>
+                </div>
+            </td>
+        </tr>
+        <?php } ?>
     </table>
     
     <table style="width:100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; " cellpadding="0" cellspacing="0">
