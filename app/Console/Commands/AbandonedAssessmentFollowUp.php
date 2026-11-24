@@ -12,7 +12,7 @@ use App\Services\Mailjet\ContactsService;
 use App\Services\Mailjet\ContactDataService;
 use App\Services\Mailjet\ContactListService;
 use App\Services\Mailjet\ManageContactListService;
-use App\Services\Api\SelfAssessmentResultsService;
+use App\Services\Api\ParticipantSessionsService;
 use App\Core\Logger;
 use App\Core\Config;
 use Carbon\Carbon;
@@ -26,14 +26,14 @@ class AbandonedAssessmentFollowUp implements CommandInterface
     protected $contactService;
     protected $contactDataService;
     protected $manageContactListService;
-    protected $selfAssessmentResultsService;
+    protected $participantSessionsService;
     protected $secondaryListId;
 
     public function __construct(){
         $this->contactService = new ContactsService();
         $this->contactDataService = new ContactDataService();
         $this->manageContactListService = new ManageContactListService();
-        $this->selfAssessmentResultsService = new SelfAssessmentResultsService();
+        $this->participantSessionsService = new ParticipantSessionsService();
 
         $this->secondaryListId = get_settings_option('mytemp_settings.assessment_abandoned_secondary_list_id');
     }
@@ -126,11 +126,32 @@ class AbandonedAssessmentFollowUp implements CommandInterface
                     "ContactID"    =>  $contactId
                 ];
 
-                $assessmentResults = $this->selfAssessmentResultsService->getById($assessment->assessment_result_id);
+                // Results come from the participant session, the same snapshot the PDF report uses
+                // (assessment_result_id is empty on new rows, and GraphQL results have no ->details).
+                $snapshot = !empty($assessment->session_id)
+                    ? $this->participantSessionsService->getPDFReportSnapshot((string) $assessment->session_id)
+                    : null;
+                $assessmentResults = $snapshot->selfAssessmentResults->data[0] ?? null;
                 if(!empty($assessmentResults) && isset($assessmentResults->id)){
-                    $contactData["Data"][] = ["Name"  =>  "pattern", "Value"  => strtoupper($assessmentResults->preferencePatternTitle)];
-                    $contactData["Data"][] = ["Name"  =>  "primary", "Value"  => ucwords(strtolower($assessmentResults->preferenceRankedTemperaments[0]))];
-                    $contactData["Data"][] = ["Name"  =>  "secondary", "Value"  => ucwords(strtolower($assessmentResults->preferenceRankedTemperaments[1]))];
+                    $ranked = (array) ($assessmentResults->preferenceRankedTemperaments ?? []);
+                    if(!empty($assessmentResults->preferencePatternTitle)){
+                        $contactData["Data"][] = ["Name"  =>  "pattern", "Value"  => strtoupper($assessmentResults->preferencePatternTitle)];
+                    }
+                    // Ranked temperaments are DISC letters (D/I/S/C); Mailjet gets the name (e.g. "Sanguine").
+                    $primary   = mytemp_temperament_parts($ranked[0] ?? '')['name'];
+                    $secondary = mytemp_temperament_parts($ranked[1] ?? '')['name'];
+                    if($primary !== ''){
+                        $contactData["Data"][] = ["Name"  =>  "primary", "Value"  => $primary];
+                    }
+                    if($secondary !== ''){
+                        $contactData["Data"][] = ["Name"  =>  "secondary", "Value"  => $secondary];
+                    }
+                }else{
+                    Logger::warning('Follow-up: no self-assessment result for pattern/primary/secondary', [
+                        'assessment_id' => $assessment->assessment_id,
+                        'session_id'    => $assessment->session_id,
+                        'error'         => $this->participantSessionsService->getLastError(),
+                    ]);
                 }
 
                 $post = PostModel::find(get_settings_option('mytemp_settings.mytemp_mini_report'));
