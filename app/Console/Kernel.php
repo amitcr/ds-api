@@ -15,6 +15,7 @@ use App\Console\Commands\AbandonedAssessmentFollowUp;
 use App\Console\Commands\GenerateAssessmentReport;
 use App\Console\Commands\DeleteDuplicateAssessments;
 use App\Console\Commands\PruneReportLinks;
+use App\Console\Commands\ReconcileCredits;
 use App\Console\Commands\BackfillReportFilenames;
 use App\Console\QueueWorkerCommand;
 
@@ -47,6 +48,9 @@ class Kernel extends CronKernel
         // Delete report link rows expired more than ReportLinkService::KEEP_MONTHS ago.
         $schedule->command('reports:prune-links')->dailyAt('06:25')->timezone('UTC');
 
+        // Credit ledger: report balances that differ from their newest ledger entry (changes nothing).
+        $schedule->command('credits:reconcile')->dailyAt('06:15')->timezone('UTC');
+
     }
 
     protected function commands()
@@ -65,6 +69,7 @@ class Kernel extends CronKernel
         $this->register(GenerateAssessmentReport::class);
         $this->register(DeleteDuplicateAssessments::class);
         $this->register(PruneReportLinks::class);
+        $this->register(ReconcileCredits::class);
 
         // One-time backfill (manual run only — intentionally not scheduled).
         $this->register(BackfillReportFilenames::class);
