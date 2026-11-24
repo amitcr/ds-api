@@ -226,7 +226,8 @@ class AssessmentReportService
                 $selfResponses = $snapshot->selfAssessmentResponses->data ?? [];
                 foreach ($selfResponses as $selfResponse) {
                     if (!empty($selfResponse->mostChoice)) {
-                        $temperament = strtoupper($selfResponse->leastChoice->temperament ?? '');
+                        // Group by the most choice's own temperament (was read from leastChoice).
+                        $temperament = strtoupper($selfResponse->mostChoice->temperament ?? '');
                         switch ($temperament) {
                             case 'D': $dMostChoices[] = $selfResponse->mostChoice; break;
                             case 'I': $iMostChoices[] = $selfResponse->mostChoice; break;
