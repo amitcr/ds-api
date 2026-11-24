@@ -16,6 +16,7 @@ use App\Console\Commands\GenerateAssessmentReport;
 use App\Console\Commands\DeleteDuplicateAssessments;
 use App\Console\Commands\PruneReportLinks;
 use App\Console\Commands\ReconcileCredits;
+use App\Console\Commands\ReleaseCommissions;
 use App\Console\Commands\BackfillReportFilenames;
 use App\Console\QueueWorkerCommand;
 
@@ -51,6 +52,9 @@ class Kernel extends CronKernel
         // Credit ledger: report balances that differ from their newest ledger entry (changes nothing).
         $schedule->command('credits:reconcile')->dailyAt('06:15')->timezone('UTC');
 
+        // Held affiliate commissions are added to earnings when their hold period ends.
+        $schedule->command('commissions:release')->cron('*/15 * * * *');
+
     }
 
     protected function commands()
@@ -70,6 +74,7 @@ class Kernel extends CronKernel
         $this->register(DeleteDuplicateAssessments::class);
         $this->register(PruneReportLinks::class);
         $this->register(ReconcileCredits::class);
+        $this->register(ReleaseCommissions::class);
 
         // One-time backfill (manual run only — intentionally not scheduled).
         $this->register(BackfillReportFilenames::class);
