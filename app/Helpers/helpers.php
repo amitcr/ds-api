@@ -328,7 +328,8 @@ if(!function_exists('get_assessment_participant_name')){
         if(empty($assessment))
             return '';
 
-        $participantName = !empty($assessment->first_name) ? $assessment->first_name.' '.$assessment->last_name : (isset($assessment->user) ? $assessment->user_display_name : '');
+        // Add the space only when there is a last name: "Amit " would become "Amit--" in report file names.
+        $participantName = !empty($assessment->first_name) ? trim($assessment->first_name.(!empty($assessment->last_name) ? ' '.$assessment->last_name : '')) : (isset($assessment->user) ? $assessment->user_display_name : '');
         $participantFirstName = !empty($assessment->first_name) ? $assessment->first_name : '';
         if(empty($participantName)){
             $participantFirstName = UserMetaModel::where(['user_id' => $assessment->user_id, 'meta_key' => 'first_name'])->value('meta_value');
@@ -380,5 +381,44 @@ if(!function_exists('mytemp_temperament_parts')){
         }
 
         return isset($map[$key]) ? $map[$key] : ['letter' => '', 'label' => '', 'name' => ''];
+    }
+}
+if (!function_exists('get_assessment_report_lang')) {
+    /**
+     * The language of an assessment's report ('en', 'ja', ...): affcp_assessment_relationship.lang,
+     * the same source the report template and Plugin 2's mytemp_assessment_language filter use.
+     * Defaults to 'en'.
+     */
+    function get_assessment_report_lang($assessmentId): string {
+        if (empty($assessmentId)) {
+            return 'en';
+        }
+        $lang = \App\Models\AssessmentRelationshipModel::where('assessment_id', (int) $assessmentId)->value('lang');
+        return !empty($lang) ? (string) $lang : 'en';
+    }
+}
+
+if (!function_exists('report_link_text')) {
+    /**
+     * Text for emailed report links (pages and the link-renewed email), from
+     * resources/lang/report-links.php. An empty or missing entry falls back to English.
+     *
+     * @param string $key  Entry key.
+     * @param string $lang Language code.
+     * @param array  $vars Placeholder values, e.g. ['days' => 7] replaces {days}.
+     */
+    function report_link_text(string $key, string $lang = 'en', array $vars = []): string {
+        static $table = null;
+        if ($table === null) {
+            $table = require PROJECT_ROOT . '/api/resources/lang/report-links.php';
+        }
+        $text = $table[$lang][$key] ?? '';
+        if ($text === '') {
+            $text = $table['en'][$key] ?? $key;
+        }
+        foreach ($vars as $name => $value) {
+            $text = str_replace('{' . $name . '}', (string) $value, $text);
+        }
+        return $text;
     }
 }
