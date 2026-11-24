@@ -11,6 +11,7 @@ use App\Controllers\AssessmentController;
 use App\Controllers\JobController;
 use App\Controllers\ParticipantController;
 use App\Controllers\ParticipantSessionController;
+use App\Controllers\ReportDownloadController;
 
 use App\Controllers\ScoringEngine\ParticipantController as ScoringParticipantController;
 use App\Controllers\ScoringEngine\ParticipantSessionController as ScoringParticipantSessionController;
@@ -24,6 +25,10 @@ use App\Controllers\ScoringEngine\NeedsAssessmentCompleteController;
 $router->group(['prefix' => '/v1', 'middleware' => [CorsMiddleware::class]], function($r) {
     // GET /api/v1/health
     $r->get('/health', [HealthController::class, 'index'], [RateLimitMiddleware::class]);
+
+    // Emailed report links: no login, the token in the link is checked.
+    $r->get('/reports/download', [ReportDownloadController::class, 'download'], [RateLimitMiddleware::class]);
+    $r->post('/reports/renew', [ReportDownloadController::class, 'renew'], [RateLimitMiddleware::class]);
 
     // Param route: GET /api/v1/users/{id}
     $r->get('/users/{id}', function($request, $params) {
