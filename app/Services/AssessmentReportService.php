@@ -58,6 +58,18 @@ class AssessmentReportService
             }
             Logger::info('Assessment override Status '. $assessment->assessment_id .' ' .$override);
 
+            // Upgrade: an old-layout report rebuilt in the current design, once per report. It
+            // regenerates, sends its own email instead of the report emails, and sets upgraded_at.
+            $upgrade        = !empty($attr['upgrade']);
+            // Regenerate: rebuild even if the PDF exists (the old file is kept as a .bak copy).
+            $regenerate     = $upgrade || !empty($attr['regenerate']);
+            // No report emails (manager, owner, other recipients, participant, payment).
+            $suppressEmails = $upgrade || !empty($attr['suppress_emails']);
+            if ($upgrade && !empty($assessment->upgraded_at)) {
+                Logger::info('Report already upgraded for '.$assessment->assessment_id.'; skipped.');
+                continue;
+            }
+
             // review_id identifies the review ROW; its per-assessment `version` drives the
             // PDF/chart "-v{n}" naming and the coach override entry.
             $reviewId = (isset($attr['review_id']) && !empty($attr['review_id'])) ? (int) $attr['review_id'] : null;
@@ -81,7 +93,7 @@ class AssessmentReportService
                 $existingFile = ReportFileService::findOriginal($assessment, ReportFileService::TYPE_PERSONAL);
             }
 
-            if ($existingFile !== '') {
+            if ($existingFile !== '' && !$regenerate) {
                 if (!$override) {
                     $changed = false;
                     if ($assessment->pdf_status != 1) {
@@ -274,6 +286,9 @@ class AssessmentReportService
                 include $reportTemplate;
                 $personalReportHtml = ob_get_clean();
 
+                if ($regenerate) {
+                    self::backupExisting($personalFilePath);
+                }
                 $this->createPDFReportFile($personalFilePath, $personalReportHtml, ['layout' => array(215,307), 'spacing' => array(0,0,0,0)]);
 
                 // The original report's name is stored on the assessment (saved with pdf_status below).
@@ -310,14 +325,14 @@ class AssessmentReportService
                             Logger::info("Genrating Assessment Manager Report ");
 
                             // Single source of manager-report generation (also used by GenerateManagerReportJob).
-                            $managerResult = $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot);
+                            $managerResult = $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot, $regenerate);
                             if (is_array($managerResult)) {
                                 $managerReportName = $managerResult['name'];
                                 $managerFilePath   = $managerResult['path'];
 
                                 // Manager email only on the original run, and only when just generated.
                                 // One email per manager, each with their own report links.
-                                if (!$override && !empty($managerResult['generated'])) {
+                                if (!$override && !$suppressEmails && !empty($managerResult['generated'])) {
                                     $managers = CouponManagerModel::with('user')->where('coupon_id', $coupon->coupon_id)->get();
                                     foreach ($managers as $manager) {
                                         $managerEmail = $manager->user->user_email ?? '';
@@ -336,7 +351,7 @@ class AssessmentReportService
                             }
                         }
 
-                        if(!$override){
+                        if(!$override && !$suppressEmails){
                             $ownerEmail = $coupon->user->user_email ?? '';
                             $ownerRole  = !empty($coupon->company_id) ? 'company' : 'affiliate';
                             $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $ownerEmail;
@@ -371,10 +386,10 @@ class AssessmentReportService
                     && ! empty($assessment->details->manager_report_enabled) ){
 
                     Logger::info("Genrating Assessment Manager Report (enabled on demand, no coupon)");
-                    $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot);
+                    $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot, $regenerate);
                 }
 
-                if(!$override){
+                if(!$override && !$suppressEmails){
                     $participantEmail = $assessment->user->user_email ?? '';
                     // One link for the participant, used by both emails below (none while the report is held).
                     $participantLink = ($holdReport == false && !empty($participantEmail))
@@ -388,7 +403,8 @@ class AssessmentReportService
                         }
                     }
 
-                    if($assessment->payment->end_price > 0){
+                    // The payment thank-you is never re-sent on a regenerate run.
+                    if(!$regenerate && $assessment->payment->end_price > 0){
                         $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $participantEmail;
                         if(!empty($sendTo)){
                             $assessmentCoupons = CouponTrackingModel::where(['assessment_id' => $assessment->assessment_id, 'usage_status' => 'completed'])->orderBy('id', 'ASC')->get();
@@ -399,7 +415,24 @@ class AssessmentReportService
 
                 // Mark as generated
                 $assessment->pdf_status = 1;
+                if ($upgrade) {
+                    $assessment->upgraded_at = date('Y-m-d H:i:s');
+                }
                 $assessment->save();
+
+                // Upgrade: the participant's own email (none while the report is held).
+                if ($upgrade && $holdReport == false) {
+                    $participantEmail = $assessment->user->user_email ?? '';
+                    $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $participantEmail;
+                    if (!empty($sendTo) && !empty($participantEmail)) {
+                        Mail::send($sendTo, 'Report Upgrade - Your DISC Report has been updated!', 'participant-report-upgrade-notification', [
+                            'assessment'      => $assessment,
+                            'participantName' => $participantName,
+                            'personalLink'    => ReportLinkService::create((int) $assessment->assessment_id, 'personal', $participantEmail, 'participant', (int) $assessment->user_id),
+                        ]);
+                    }
+                    Logger::info('Report upgraded for '.$assessment->assessment_id);
+                }
             }else{
                 // TODO:
                 $chartImageMissingAssessments[] = $assessment;
@@ -430,7 +463,7 @@ class AssessmentReportService
         return $missingAssessmentIds;
     }
 
-    public function generateManagerReport($assessment, $override = false, $review = null, $snapshot = null)
+    public function generateManagerReport($assessment, $override = false, $review = null, $snapshot = null, $regenerate = false)
     {
         $participantName      = ucfirst(get_assessment_participant_name($assessment));
         $participantFirstName = ucfirst(get_assessment_participant_name($assessment, 'first'));
@@ -448,7 +481,7 @@ class AssessmentReportService
         } else {
             $existingFile = ReportFileService::findOriginal($assessment, ReportFileService::TYPE_MANAGER);
         }
-        if ($existingFile !== '') {
+        if ($existingFile !== '' && !$regenerate) {
             if (!$override && empty($assessment->manager_pdf_filename)) {
                 \App\Models\AssessmentModel::where('assessment_id', $assessment->assessment_id)->update(['manager_pdf_filename' => $existingFile]);
                 $assessment->manager_pdf_filename = $existingFile;
@@ -488,6 +521,9 @@ class AssessmentReportService
         include PROJECT_ROOT . '/api/resources/views/template-manager-report.php';
         $managerReportHtml = ob_get_clean();
 
+        if ($regenerate) {
+            self::backupExisting($managerFilePath);
+        }
         $this->createPDFReportFile($managerFilePath, $managerReportHtml, ['layout' => 'A4', 'spacing' => array(10, 5, 10, 5)]);
 
         // Store the name: on the assessment for the original, on the review row for a validated version.
@@ -504,6 +540,21 @@ class AssessmentReportService
         }
 
         return ['name' => $managerReportName, 'path' => $managerFilePath, 'generated' => true];
+    }
+
+    /**
+     * Regenerate runs keep the report they replace: an existing file at the same path is renamed
+     * to "{name}.bak-{YmdHis}" (a new name, e.g. a new pattern title, leaves the old file as is).
+     */
+    protected static function backupExisting(string $filePath): void
+    {
+        if ($filePath === '' || !is_file($filePath)) {
+            return;
+        }
+        $backupPath = $filePath . '.bak-' . date('YmdHis');
+        if (!@rename($filePath, $backupPath)) {
+            Logger::info('Regenerate: failed to back up existing report ' . $filePath);
+        }
     }
 
     protected function createPDFReportFile(string $filePath = '', string $html = '', array $attributes = []){
