@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 use App\Core\JsonToObjectCast;
@@ -48,6 +49,12 @@ class AssessmentModel extends BaseModel
         'details' => JsonToObjectCast::class,
         'modified_at' => 'datetime',
     ];
+
+    /** Codes used on this assessment (affcp_coupons_tracking rows). */
+    public function couponTracks(): HasMany
+    {
+        return $this->hasMany(CouponTrackingModel::class, 'assessment_id', 'assessment_id');
+    }
 
     public function payment(): HasOne
     {

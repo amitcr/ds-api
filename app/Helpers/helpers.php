@@ -518,3 +518,34 @@ if (!function_exists('referral_text')) {
         return $text;
     }
 }
+
+if (!function_exists('followup_link_secret')) {
+    /**
+     * The secret that signs Mailjet follow-up links. Plugin 1 creates and owns it
+     * (option mytemp_followup_link_secret, see mytemp_followup_link_secret()); '' until it exists.
+     */
+    function followup_link_secret(): string
+    {
+        return (string) (get_settings_option('mytemp_followup_link_secret') ?? '');
+    }
+}
+
+if (!function_exists('followup_link_signature')) {
+    /** Must match Plugin 1's mytemp_followup_link_signature(). */
+    function followup_link_signature($userId, $assessmentId): string
+    {
+        return substr(hash_hmac('sha256', 'followup|' . (int) $userId . '|' . (int) $assessmentId, followup_link_secret()), 0, 32);
+    }
+}
+
+if (!function_exists('followup_link_query')) {
+    /** Query string of a signed follow-up link: mjuid=…&ftaid=…&mjsig=… */
+    function followup_link_query($userId, $assessmentId): string
+    {
+        return http_build_query([
+            'mjuid' => (int) $userId,
+            'ftaid' => (int) $assessmentId,
+            'mjsig' => followup_link_signature($userId, $assessmentId),
+        ]);
+    }
+}
