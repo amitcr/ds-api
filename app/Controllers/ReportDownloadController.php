@@ -15,16 +15,12 @@ use App\Core\Logger;
  * Emails and pages use the neutral addresses /report/{token} and /report/renew; the root .htaccess
  * rewrites them to api/public/report.php, which points the router here.
  *
- * Page text comes from resources/lang/report-links.php in the assessment's report language
- * (get_assessment_report_lang()); an unknown link has no assessment, so it is shown in English.
+ * Page text comes from resources/lang/report-links.php (English only).
  *
  * Logged-in downloads (dashboards, wp-admin) go through WordPress instead: mytemp_handle_report_download().
  */
 class ReportDownloadController
 {
-    /** Language of the page being rendered. */
-    private string $lang = 'en';
-
     public function download($request)
     {
         $token = (string) ($request->query['t'] ?? '');
@@ -33,8 +29,6 @@ class ReportDownloadController
         if (empty($link)) {
             $this->page('invalid', [], ['login' => true], 404);
         }
-
-        $this->lang = get_assessment_report_lang($link->assessment_id);
 
         if (ReportLinkService::isExpired($link)) {
             $this->page('expired', [
@@ -69,8 +63,6 @@ class ReportDownloadController
         if (empty($link)) {
             $this->page('invalid', [], ['login' => true], 404);
         }
-
-        $this->lang = get_assessment_report_lang($link->assessment_id);
 
         // Still valid: no new link needed.
         if (!ReportLinkService::isExpired($link)) {
@@ -127,13 +119,13 @@ class ReportDownloadController
      */
     private function page(string $key, array $vars = [], array $actions = [], int $status = 200): void
     {
-        $lang     = $this->lang;
-        $title    = report_link_text($key . '_title', $lang, $vars);
-        $message  = report_link_text($key . '_message', $lang, $vars);
+        $lang     = 'en';
+        $title    = report_link_text($key . '_title', $vars);
+        $message  = report_link_text($key . '_message', $vars);
         $buttons  = [
-            'renew'    => report_link_text('button_renew', $lang),
-            'download' => report_link_text('button_download', $lang),
-            'login'    => report_link_text('button_login', $lang),
+            'renew'    => report_link_text('button_renew'),
+            'download' => report_link_text('button_download'),
+            'login'    => report_link_text('button_login'),
         ];
 
         $home     = rtrim((string) get_settings_option('home'), '/');

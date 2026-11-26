@@ -176,15 +176,12 @@ class ReportLinkService
             'renewed_at'  => gmdate('Y-m-d H:i:s'),
         ]);
 
-        // The email is written in the assessment's report language (resources/lang/report-links.php).
-        $lang = get_assessment_report_lang($link->assessment_id);
-
-        $sent = Mail::send($email, report_link_text('email_subject', $lang), 'report-link-renewed', [
+        // Text from resources/lang/report-links.php (English only).
+        $sent = Mail::send($email, report_link_text('email_subject'), 'report-link-renewed', [
             'participantName' => ucfirst((string) get_assessment_participant_name($assessment)),
-            'reportLabel'     => report_link_text(($link->report_type === ReportFileService::TYPE_MANAGER) ? 'label_manager' : 'label_personal', $lang),
+            'reportLabel'     => report_link_text(($link->report_type === ReportFileService::TYPE_MANAGER) ? 'label_manager' : 'label_personal'),
             'downloadUrl'     => $url,
             'linkDays'        => self::LINK_DAYS,
-            'lang'            => $lang,
         ]);
 
         Logger::info('Report link renewed for assessment ' . $link->assessment_id . ' (' . $link->report_type . ', link ' . $link->link_id . ')');

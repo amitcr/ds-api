@@ -253,8 +253,9 @@
 
                                 <?php 
                                 if(isset($promotionalCoupon) && !empty($promotionalCoupon) && !empty($referralShareUrl)){
-                                    // Referral block in the assessment's language (resources/lang/referrals.php).
-                                    $refLang = !empty($lang) ? $lang : 'en';
+                                    // Referral block (resources/lang/referrals.php). Emails are English only; the
+                                    // Japanese text there is for the PDF report.
+                                    $refLang = 'en';
                                     $refVars = ['price' => '$'.$promotionalCoupon->end_price, 'discount' => '$'.$promotionalCoupon->discount_amount];
                                 ?>
                                     <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; box-sizing: border-box; width: 100%; min-width: 100%; margin-top:30px;" width="100%">
