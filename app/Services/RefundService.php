@@ -242,7 +242,7 @@ class RefundService
 
     /**
      * Handles PAYMENT.CAPTURE.REFUNDED / REVERSED. The signature was already checked by
-     * PayPalWebhookController::handle(); the capture is read back from PayPal here.
+     * PayoutResultService::handleWebhook(); the capture is read back from PayPal here.
      *
      * @return array{0:int, 1:array} HTTP status and body.
      */

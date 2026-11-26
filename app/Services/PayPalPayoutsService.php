@@ -87,12 +87,15 @@ class PayPalPayoutsService
         return $body;
     }
 
-    /** The webhook ID for the active mode, from Settings > Misc in Plugin 2. */
+    /**
+     * The webhook ID for the active mode, from Plugin 1's Settings > Payments (next to the app
+     * credentials, with the Stripe webhook secret).
+     */
     public function webhookId(): string
     {
         $key = 'paypal_webhook_id_' . $this->config()['mode'];
 
-        return trim((string) get_settings_option(['affcp_settings' => [$key]]));
+        return trim((string) (get_mytemp_settings()[$key] ?? ''));
     }
 
     /**
