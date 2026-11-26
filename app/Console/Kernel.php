@@ -17,6 +17,7 @@ use App\Console\Commands\DeleteDuplicateAssessments;
 use App\Console\Commands\PruneReportLinks;
 use App\Console\Commands\ReconcileCredits;
 use App\Console\Commands\ReleaseCommissions;
+use App\Console\Commands\SyncPayPalPayouts;
 use App\Console\Commands\BackfillReportFilenames;
 use App\Console\QueueWorkerCommand;
 
@@ -55,6 +56,9 @@ class Kernel extends CronKernel
         // Held affiliate commissions are added to earnings when their hold period ends.
         $schedule->command('commissions:release')->cron('*/15 * * * *');
 
+        // PayPal payouts: settle results the webhook missed (paid, returned, failed).
+        $schedule->command('payouts:sync-paypal')->cron('*/15 * * * *');
+
     }
 
     protected function commands()
@@ -75,6 +79,7 @@ class Kernel extends CronKernel
         $this->register(PruneReportLinks::class);
         $this->register(ReconcileCredits::class);
         $this->register(ReleaseCommissions::class);
+        $this->register(SyncPayPalPayouts::class);
 
         // One-time backfill (manual run only — intentionally not scheduled).
         $this->register(BackfillReportFilenames::class);
