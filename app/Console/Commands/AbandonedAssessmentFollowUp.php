@@ -19,8 +19,9 @@ use App\Core\Config;
  * Mailjet), with the contact data the follow-up emails use. Plugin 1 takes them out of the
  * workflow when they pay or are soft-deleted.
  *
- * Who is added: participants who used no code, or one of the Direct Codes. Participants who used
- * any other code are never added.
+ * Who is added: participants who used no code, Plugin 2's Default Discount Code, or one of its
+ * Direct Codes (Affiliates & Coupons > Settings > Coupons). Participants who used any other code
+ * are never added.
  */
 class AbandonedAssessmentFollowUp implements CommandInterface
 {
@@ -203,16 +204,23 @@ class AbandonedAssessmentFollowUp implements CommandInterface
     }
 
     /**
-     * The Direct Codes from Plugin 1's Mailjet settings (codes separated by commas or new lines),
-     * as coupon_id => coupon.
+     * The direct-user codes, as coupon_id => coupon: Plugin 2's Default Discount Code (applied to
+     * direct users automatically) and its Direct Codes (codes separated by commas or new lines).
      */
     protected function directCoupons(): array
     {
-        $raw = (string) get_settings_option('mytemp_settings.mailjet_direct_codes');
+        $raw = (string) get_settings_option('affcp_settings.direct_codes');
         $codes = array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', $raw))));
-        if(empty($codes))
+        $defaultId = (int) get_settings_option('affcp_settings.direct_users_code');
+        if(empty($codes) && $defaultId <= 0)
             return [];
 
-        return CouponModel::whereIn('coupon_code', $codes)->get(['coupon_id', 'coupon_code', 'mini_report'])->keyBy('coupon_id')->all();
+        return CouponModel::where(function ($q) use ($codes, $defaultId) {
+                if(!empty($codes))
+                    $q->whereIn('coupon_code', $codes);
+                if($defaultId > 0)
+                    $q->orWhere('coupon_id', $defaultId);
+            })
+            ->get(['coupon_id', 'coupon_code', 'mini_report'])->keyBy('coupon_id')->all();
     }
 }
