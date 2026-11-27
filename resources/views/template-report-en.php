@@ -22802,7 +22802,12 @@ $the_report_pattern = "The ".$report_pattern;
         </tr>
     </table>
 
-    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; margin-top: 25px;" cellpadding="0" cellspacing="0">
+    <?php
+    // Referral share block on this page? Then use the compact spacing (as FT) so the page does not
+    // break onto the next one; without it keep the original spacing.
+    $shareShown = isset($promotionalCoupon) && !empty($promotionalCoupon) && !empty($referralShareUrl);
+    ?>
+    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; margin-top: <?=$shareShown ? '15px' : '25px'?>;" cellpadding="0" cellspacing="0">
         <tr>
             <td align="left" style="width: 85%; display: inline-block; padding-bottom:10px;">
                 <h2 class="text-center" style="color: #231f20; margin:0px; font-size: 20pt; text-align: left; padding: 0px; margin: 0px; line-height: 30px; margin-top: 0px; text-align: left; width: 100%; text-transform:uppercase;">Conclusion</h2>
@@ -22811,7 +22816,7 @@ $the_report_pattern = "The ".$report_pattern;
 
         <tr>
             <td align="left" style="width: 85%; display: inline-block;">
-                <p style="color: #231f20; font-size: 15pt; margin: 0px; line-height: 24px;font-family: 'proxima_novabold';margin-top:70px;">
+                <p style="color: #231f20; font-size: 15pt; margin: 0px; line-height: 24px;font-family: 'proxima_novabold';margin-top:<?=$shareShown ? '15px' : '70px'?>;">
                     <b style="color: #133a54;"><?=$participantFirstName?>,</b> congratulations on completing your report!
                 </p>
             </td>
@@ -22820,9 +22825,9 @@ $the_report_pattern = "The ".$report_pattern;
     </table>
 
     
-    <table style="width:100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 140px; margin-top:25px; background: #f0f4f7;padding-top:20px; padding-bottom: 40px;" cellpadding="0" cellspacing="0">
+    <table style="width:100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 140px; margin-top:<?=$shareShown ? '20px' : '25px'?>; background: #f0f4f7;padding-top:20px; padding-bottom: <?=$shareShown ? '20px' : '40px'?>;" cellpadding="0" cellspacing="0">
         <tr>
-            <td align="left" style="width: 100%; display: inline-block; margin: 0px; padding:0; padding-bottom:30px;">
+            <td align="left" style="width: 100%; display: inline-block; margin: 0px; padding:0; padding-bottom:<?=$shareShown ? '15px' : '30px'?>;">
                 <p style="color: #231f20; font-size: 12pt; margin: 0px; line-height: 24px;margin-top: 16px;">We hope you discovered more about yourself in this report and what drives and motivates you. <b> This <span style="font-family:'proxima_nova_b_i'; color:#000000;">DISCOVERY REPORT</span> is just the beginning of a wonderful journey of discovering who you really are, playing to your strengths, and overcoming your weaknesses.</b> Remember, you are uniquely designed to do certain things well.</p>
                 <p style="color: #231f20; font-size: 12pt; margin: 0px; line-height: 24px;margin-top: 16px;">After reviewing your report, you should have a good idea of your where you are doing your best, and some areas where you need to do some work.</p>
                 <p style="color: #231f20; font-size: 12pt; margin: 0px; line-height: 24px;margin-top: 16px;"> <b>It’s important to develop an actionable plan as you move forward in your journey so that you can measure success, identify areas of continued growth, and reach your full potential.</b> </p>
@@ -22838,7 +22843,7 @@ $the_report_pattern = "The ".$report_pattern;
         </tr>
     </table>
     
-    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; padding:0px; background: #fff; margin-top: 25px; margin-bottom: 0px; padding-bottom: 180px; padding-top: 0px;" cellpadding=" 0" cellspacing="0">
+    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; padding:0px; background: #fff; margin-top: <?=$shareShown ? '15px' : '25px'?>; margin-bottom: 0px; padding-bottom: <?=$shareShown ? '10px' : '180px'?>; padding-top: 0px;" cellpadding=" 0" cellspacing="0">
         <tr>
             <td align="left" style="width: 85%; display: inline-block;">
                 <p style=" width: 100%; display: inline-block;color: #000000; font-family: 'proxima_nova_light'; font-size: 14pt; line-height: 23px; margin: 0px; margin-bottom: 20px; padding: 0px;">
@@ -22852,7 +22857,7 @@ $the_report_pattern = "The ".$report_pattern;
 
         <?php
         // Referral share block: shown when participant sharing is on (see AssessmentReportService).
-        if(isset($promotionalCoupon) && !empty($promotionalCoupon) && !empty($referralShareUrl)){
+        if($shareShown){
             $refVars = ['price' => '$'.$promotionalCoupon->end_price, 'discount' => '$'.$promotionalCoupon->discount_amount];
         ?>
         <tr>

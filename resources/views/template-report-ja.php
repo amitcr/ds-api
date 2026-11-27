@@ -22610,7 +22610,12 @@ if(isEnglish($report_pattern)){
         </tr>
     </table>
 
-    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; margin-top: 25px;" cellpadding="0" cellspacing="0">
+    <?php
+    // Referral share block on this page? Then use the compact spacing (as FT) so the page does not
+    // break onto the next one; without it keep the original spacing.
+    $shareShown = isset($promotionalCoupon) && !empty($promotionalCoupon) && !empty($referralShareUrl);
+    ?>
+    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; margin-top: <?=$shareShown ? '15px' : '25px'?>;" cellpadding="0" cellspacing="0">
         <tr>
             <td align="left" style="width: 85%; display: inline-block; padding-bottom:10px;">
                 <h2 class="text-center" style="color: #231f20; margin:0px; font-size: 20pt; text-align: left; padding: 0px; margin: 0px; line-height: 30px; margin-top: 0px; text-align: left; width: 100%; text-transform:uppercase;">結論</h2>
@@ -22619,7 +22624,7 @@ if(isEnglish($report_pattern)){
 
         <tr>
             <td align="left" style="width: 85%; display: inline-block;">
-                <p style="color: #231f20; font-size: 14pt; margin: 0px; line-height: 32px;margin-top:70px;">
+                <p style="color: #231f20; font-size: 14pt; margin: 0px; line-height: 32px;margin-top:<?=$shareShown ? '15px' : '70px'?>;">
                     <b style="color: #133a54;"><?=$participantFirstName?>,</b> <?=addCustomLineBreak("おめでとうございます！ これであなたのレポートは完了しました。", 35)?>
                 </p>
             </td>
@@ -22628,9 +22633,9 @@ if(isEnglish($report_pattern)){
     </table>
 
     
-    <table style="width:100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 140px; margin-top:25px; background: #f0f4f7;padding-top:20px; padding-bottom: 40px;" cellpadding="0" cellspacing="0">
+    <table style="width:100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 140px; margin-top:<?=$shareShown ? '20px' : '25px'?>; background: #f0f4f7;padding-top:20px; padding-bottom: <?=$shareShown ? '20px' : '40px'?>;" cellpadding="0" cellspacing="0">
         <tr>
-            <td align="left" style="width: 100%; display: inline-block; margin: 0px; padding:0; padding-bottom:30px;">
+            <td align="left" style="width: 100%; display: inline-block; margin: 0px; padding:0; padding-bottom:<?=$shareShown ? '15px' : '30px'?>;">
                 <p style="color: #231f20; font-size: 11pt; margin: 0px; line-height: 26px;margin-top: 16px;"><?=addCustomLineBreak("このレポートを通じて、自分自身についてより多くのことを発見し、何が自分を駆り立て、モチベートするのかを理解できたことを願っています。このディスカバリーレポートは、自分自身を本当に理解し、長所を活かし、短所を克服する素晴らしい旅の始まりにすぎません。覚えておいてください、あなたは特定のことをうまくこなすために独自にデザインされています。", 45)?></p>
                 <p style="color: #231f20; font-size: 12pt; margin: 0px; line-height: 24px;margin-top: 16px;"><?=addCustomLineBreak("このレポートを読むと、あなたが克服しようと努力していたり、既にあなたの行動の一部となっている、自然な弱点が見つかるかもしれません。", 40)?></p>
                 <p style="color: #231f20; font-size: 12pt; margin: 0px; line-height: 28px;margin-top: 16px;"> <b><?=addCustomLineBreak("重要なことは、あなたの能力を最大に使って成功に導くこと、また継続的に成長できるように実行可能な計画を立てることです。", 40)?></b> </p>
@@ -22646,7 +22651,7 @@ if(isEnglish($report_pattern)){
         </tr>
     </table>
     
-    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; padding:0px; background: #fff; margin-top: 25px; margin-bottom: 0px; padding-bottom: 180px; padding-top: 0px;" cellpadding=" 0" cellspacing="0">
+    <table style="width: 100%; display: inline-block; margin: 0px; padding: 0px; padding-left: 80px; padding-right: 40px; padding:0px; background: #fff; margin-top: <?=$shareShown ? '15px' : '25px'?>; margin-bottom: 0px; padding-bottom: <?=$shareShown ? '10px' : '180px'?>; padding-top: 0px;" cellpadding=" 0" cellspacing="0">
         <tr>
             <td align="left" style="width: 85%; display: inline-block;">
                 <p style=" width: 100%; display: inline-block;color: #000000; font-size: 14pt; line-height: 30px; margin: 0px; margin-bottom: 20px; padding: 0px;">
@@ -22660,7 +22665,7 @@ if(isEnglish($report_pattern)){
 
         <?php
         // Referral share block: shown when participant sharing is on (see AssessmentReportService).
-        if(isset($promotionalCoupon) && !empty($promotionalCoupon) && !empty($referralShareUrl)){
+        if($shareShown){
             $refVars = ['price' => '$'.$promotionalCoupon->end_price, 'discount' => '$'.$promotionalCoupon->discount_amount];
         ?>
         <tr>
