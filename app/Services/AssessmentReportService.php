@@ -124,6 +124,11 @@ class AssessmentReportService
                 $snapshot = $this->participantSessionsService->getPDFReportSnapshot($assessment->session_id);
                 if (empty($snapshot)) {
                     Logger::info('Failed to fetch PDF report snapshot for assessment ' . $assessment->assessment_id);
+                    // A queued job is retried later instead of finishing without a PDF. The scheduled
+                    // bulk run just moves on: its next run picks the assessment up again.
+                    if ($type === 'single') {
+                        throw new \App\Core\ReportSourceUnavailableException('Scoring-engine snapshot unavailable for assessment ' . $assessment->assessment_id);
+                    }
                     continue;
                 }
 
@@ -495,7 +500,8 @@ class AssessmentReportService
         }
         if (empty($snapshot)) {
             Logger::info('Manager report generation: failed to fetch snapshot for assessment ' . $assessment->assessment_id);
-            return false;
+            // Only reached without a caller snapshot (the manager report job): retried by the worker.
+            throw new \App\Core\ReportSourceUnavailableException('Scoring-engine snapshot unavailable for the manager report of assessment ' . $assessment->assessment_id);
         }
 
         $assessmentResults = $snapshot->selfAssessmentResults->data[0] ?? null;

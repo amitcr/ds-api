@@ -54,6 +54,13 @@ class SelfAssessmentResponseController
     {
         $data = $request->all();
 
+        // Signed request: the session must belong to one of the actor's assessments.
+        $sessionId  = trim((string) (is_array($data) ? ($data['participantSessionId'] ?? '') : ($data->participantSessionId ?? '')));
+        $assessment = $sessionId !== '' ? \App\Models\AssessmentModel::where('session_id', $sessionId)->first() : null;
+        if (empty($assessment) || !signed_request_can_access_assessment($request, $assessment)) {
+            return Response::json(['message' => 'Not allowed.'], 403);
+        }
+
         // Idempotent upsert keyed by (participantSessionId, questionPath): one round-trip
         // creates or updates the response, so no duplicate-check snapshot is needed.
         try {

@@ -8,6 +8,10 @@ class Request
     public $query;
     public $body;
     public $raw;
+    /** Decoded JWT, set by JwtMiddleware. */
+    public $tokendata = null;
+    /** Signed page request actor, set by SignedRequestMiddleware. */
+    public $actor = null;
 
     public function __construct()
     {

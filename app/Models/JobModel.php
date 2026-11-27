@@ -15,7 +15,6 @@ class JobModel extends BaseModel
         'attempts',
         'available_at',
         'reserved_at',
-        'created_at',
         'completed_at',
         'failed_at',
     ];
