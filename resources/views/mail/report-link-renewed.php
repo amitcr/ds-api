@@ -1,11 +1,10 @@
 <!doctype html>
-<?php $lang = $lang ?? 'en'; ?>
-<html lang="<?=htmlspecialchars($lang, ENT_QUOTES, 'UTF-8')?>">
+<html lang="en">
 
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    <title><?=htmlspecialchars(report_link_text('email_title', $lang), ENT_QUOTES, 'UTF-8')?></title>
+    <title><?=htmlspecialchars(report_link_text('email_title'), ENT_QUOTES, 'UTF-8')?></title>
     <style media="all" type="text/css">
     @media all {
         .btn-primary table td:hover {
@@ -101,7 +100,7 @@
                 <div class="content" style="box-sizing: border-box; display: block; margin: 0 auto; max-width: 600px; padding: 0;">
 
                     <!-- START CENTERED WHITE CONTAINER -->
-                    <span class="preheader" style="color: transparent; display: none; height: 0; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all; visibility: hidden; width: 0;"><?=htmlspecialchars(report_link_text('email_preheader', $lang), ENT_QUOTES, 'UTF-8')?></span>
+                    <span class="preheader" style="color: transparent; display: none; height: 0; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all; visibility: hidden; width: 0;"><?=htmlspecialchars(report_link_text('email_preheader'), ENT_QUOTES, 'UTF-8')?></span>
                     <table role="presentation" border="0" cellpadding="0" cellspacing="0" class="main" style="border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; background: #ffffff; width: 100%;" width="100%">
 
                         <!-- START MAIN CONTENT AREA -->
@@ -117,17 +116,17 @@
                                     <tbody>
                                         <tr>
                                             <td align="left" style="font-family: Helvetica, sans-serif; font-size: 16px; vertical-align: top; padding-bottom: 5px;" valign="top">
-                                                <h3 style="margin-bottom: 16px;font-family: Helvetica, sans-serif;  font-weight: bold;font-size: 20px;text-align:left;margin: 0;padding-bottom: 15px; color: #001c40;"><?=htmlspecialchars(report_link_text('email_hello', $lang), ENT_QUOTES, 'UTF-8')?></h3>
-                                                <p style="font-family: Helvetica, sans-serif; font-size: 16px; font-weight: normal; margin: 0; margin-bottom: 16px;"><?=htmlspecialchars(report_link_text('email_intro', $lang, ['report' => $reportLabel, 'name' => $participantName]), ENT_QUOTES, 'UTF-8')?></p>
-                                                <p style="font-family: Helvetica, sans-serif; font-size: 16px; font-weight: normal; margin: 0; margin-bottom: 16px;"><?=htmlspecialchars(report_link_text('email_days', $lang, ['days' => (int) $linkDays]), ENT_QUOTES, 'UTF-8')?></p>
-                                                <p><a href="<?=htmlspecialchars((string) $downloadUrl, ENT_QUOTES, 'UTF-8')?>" target="_blank" style="font-size: 18px; font-family:'Open Sans', sans-serif !important;padding: 10px 20px;line-height: normal;border-radius: 1px!important;color: #fff;background-color: #007bff;border-color: #007bff;text-decoration:none;text-transform: uppercase;"><?=htmlspecialchars(report_link_text('email_button', $lang), ENT_QUOTES, 'UTF-8')?></a></p>
-                                                <p style="font-family: Helvetica, sans-serif; font-size: 14px; font-weight: normal; margin: 0; margin-bottom: 16px; color:#5b6575;"><?=htmlspecialchars(report_link_text('email_ignore', $lang), ENT_QUOTES, 'UTF-8')?></p>
+                                                <h3 style="margin-bottom: 16px;font-family: Helvetica, sans-serif;  font-weight: bold;font-size: 20px;text-align:left;margin: 0;padding-bottom: 15px; color: #001c40;"><?=htmlspecialchars(report_link_text('email_hello'), ENT_QUOTES, 'UTF-8')?></h3>
+                                                <p style="font-family: Helvetica, sans-serif; font-size: 16px; font-weight: normal; margin: 0; margin-bottom: 16px;"><?=htmlspecialchars(report_link_text('email_intro', ['report' => $reportLabel, 'name' => $participantName]), ENT_QUOTES, 'UTF-8')?></p>
+                                                <p style="font-family: Helvetica, sans-serif; font-size: 16px; font-weight: normal; margin: 0; margin-bottom: 16px;"><?=htmlspecialchars(report_link_text('email_days', ['days' => (int) $linkDays]), ENT_QUOTES, 'UTF-8')?></p>
+                                                <p><a href="<?=htmlspecialchars((string) $downloadUrl, ENT_QUOTES, 'UTF-8')?>" target="_blank" style="font-size: 18px; font-family:'Open Sans', sans-serif !important;padding: 10px 20px;line-height: normal;border-radius: 1px!important;color: #fff;background-color: #007bff;border-color: #007bff;text-decoration:none;text-transform: uppercase;"><?=htmlspecialchars(report_link_text('email_button'), ENT_QUOTES, 'UTF-8')?></a></p>
+                                                <p style="font-family: Helvetica, sans-serif; font-size: 14px; font-weight: normal; margin: 0; margin-bottom: 16px; color:#5b6575;"><?=htmlspecialchars(report_link_text('email_ignore'), ENT_QUOTES, 'UTF-8')?></p>
                                             </td>
                                         </tr>
                                     </tbody>
                                 </table>
 
-                                <p style="font-family: Helvetica, sans-serif; font-size: 16px; font-weight: normal; margin: 0; margin-bottom: 16px;"><?=htmlspecialchars(report_link_text('email_questions', $lang), ENT_QUOTES, 'UTF-8')?> <a href="<?=get_settings_option('home')?>" target="_blank"><?=get_settings_option('home')?></a></p>
+                                <p style="font-family: Helvetica, sans-serif; font-size: 16px; font-weight: normal; margin: 0; margin-bottom: 16px;"><?=htmlspecialchars(report_link_text('email_questions'), ENT_QUOTES, 'UTF-8')?> <a href="<?=get_settings_option('home')?>" target="_blank"><?=get_settings_option('home')?></a></p>
                             </td>
                         </tr>
 

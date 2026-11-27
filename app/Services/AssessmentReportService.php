@@ -408,7 +408,7 @@ class AssessmentReportService
                         $sendTo = Config::get('app.env') == "local" ? Config::get('app.email') : $participantEmail;
                         if(!empty($sendTo)){
                             $assessmentCoupons = CouponTrackingModel::where(['assessment_id' => $assessment->assessment_id, 'usage_status' => 'completed'])->orderBy('id', 'ASC')->get();
-                            Mail::send($sendTo, 'Thank you for your payment', 'assessment-payment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, 'assessmentCoupons' => $assessmentCoupons, 'promotionalCoupon' => $promotionalCoupon, 'referralShareUrl' => $referralShareUrl, 'lang' => $lang, "participantName" => $participantName, "holdReport" => $holdReport, 'personalLink' => $participantLink]);
+                            Mail::send($sendTo, 'Thank you for your payment', 'assessment-payment-notification', ['assessment' => $assessment, 'personalFilePath' => $personalFilePath, 'personalReportName' => $personalReportName, 'assessmentCoupons' => $assessmentCoupons, 'promotionalCoupon' => $promotionalCoupon, 'referralShareUrl' => $referralShareUrl, "participantName" => $participantName, "holdReport" => $holdReport, 'personalLink' => $participantLink]);
                         }
                     }
                 }

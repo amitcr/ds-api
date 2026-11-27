@@ -383,39 +383,21 @@ if(!function_exists('mytemp_temperament_parts')){
         return isset($map[$key]) ? $map[$key] : ['letter' => '', 'label' => '', 'name' => ''];
     }
 }
-if (!function_exists('get_assessment_report_lang')) {
-    /**
-     * The language of an assessment's report ('en', 'ja', ...): affcp_assessment_relationship.lang,
-     * the same source the report template and Plugin 2's mytemp_assessment_language filter use.
-     * Defaults to 'en'.
-     */
-    function get_assessment_report_lang($assessmentId): string {
-        if (empty($assessmentId)) {
-            return 'en';
-        }
-        $lang = \App\Models\AssessmentRelationshipModel::where('assessment_id', (int) $assessmentId)->value('lang');
-        return !empty($lang) ? (string) $lang : 'en';
-    }
-}
-
 if (!function_exists('report_link_text')) {
     /**
      * Text for emailed report links (pages and the link-renewed email), from
-     * resources/lang/report-links.php. An empty or missing entry falls back to English.
+     * resources/lang/report-links.php. English only: in DS only the assessment funnel and the PDF
+     * report are translated.
      *
      * @param string $key  Entry key.
-     * @param string $lang Language code.
      * @param array  $vars Placeholder values, e.g. ['days' => 7] replaces {days}.
      */
-    function report_link_text(string $key, string $lang = 'en', array $vars = []): string {
+    function report_link_text(string $key, array $vars = []): string {
         static $table = null;
         if ($table === null) {
             $table = require PROJECT_ROOT . '/api/resources/lang/report-links.php';
         }
-        $text = $table[$lang][$key] ?? '';
-        if ($text === '') {
-            $text = $table['en'][$key] ?? $key;
-        }
+        $text = $table[$key] ?? $key;
         foreach ($vars as $name => $value) {
             $text = str_replace('{' . $name . '}', (string) $value, $text);
         }
