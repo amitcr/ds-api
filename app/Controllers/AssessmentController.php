@@ -18,6 +18,15 @@ use Carbon\Carbon;
 
 class AssessmentController
 {
+    /** Columns a participant token may not change in PUT /assessments/{id} (admin tokens may). */
+    const PARTICIPANT_BLOCKED_COLUMNS = [
+        'assessment_id', 'user_id', 'participant_id', 'session_id', 'application_id', 'survey_id',
+        'needs_survey_id', 'assessment_result_id', 'assessment_status', 'needs_assessment_status',
+        'started_at', 'completed_at', 'modified_at', 'upgraded_at', 'manual_request', 'created_at',
+        'pdf_status', 'pdf_script', 'pdf_filename', 'manager_pdf_filename', 'access_level',
+        'override_notes', 'details',
+    ];
+
     protected $jwt;
 
     protected $participantSessionService;
@@ -157,6 +166,14 @@ class AssessmentController
         // only their own.
         if (!signed_request_can_access_assessment($request, $assessment))
             return Response::json(['status' => 403, 'message' => 'Not allowed.'], 403);
+
+        // A participant token may not change ownership, status, payment/report or access columns
+        // (e.g. mark its own assessment finished without paying). Admin tokens may change any column.
+        if (($request->actor['role'] ?? '') !== 'admin') {
+            $blocked = array_values(array_intersect(array_keys((array) $data), self::PARTICIPANT_BLOCKED_COLUMNS));
+            if (!empty($blocked))
+                return Response::json(['status' => 403, 'message' => 'These fields cannot be changed: ' . implode(', ', $blocked)], 403);
+        }
 
         if(isset($data->action) && $data->action == "save_needs_assessment_choices"){
             if($assessment->assessment_status == "completed"){
