@@ -501,6 +501,68 @@ if (!function_exists('referral_text')) {
     }
 }
 
+if (!function_exists('signed_request_secret')) {
+    /**
+     * Secret that signs requests from the site's own pages (X-Mytemp-Token). Plugin 1 creates and
+     * owns it (option mytemp_api_request_secret, see mytemp_api_request_secret()); '' until then.
+     */
+    function signed_request_secret(): string
+    {
+        return (string) (get_settings_option('mytemp_api_request_secret') ?? '');
+    }
+}
+
+if (!function_exists('signed_request_verify')) {
+    /**
+     * Checks an X-Mytemp-Token: "{role}.{user_id}.{participant_id}.{expires}.{signature}", signed by
+     * Plugin 1's mytemp_api_request_token(). Returns the actor, or null when the token is malformed,
+     * expired or not signed with the shared secret.
+     *
+     * @return array{role:string,user_id:int,participant_id:int}|null
+     */
+    function signed_request_verify(string $token): ?array
+    {
+        $secret = signed_request_secret();
+        $parts  = explode('.', $token);
+        if ($secret === '' || count($parts) !== 5) {
+            return null;
+        }
+        [$role, $userId, $participantId, $expires, $signature] = $parts;
+        if (!in_array($role, ['participant', 'admin'], true) || !ctype_digit($userId) || !ctype_digit($participantId) || !ctype_digit($expires)) {
+            return null;
+        }
+        if ((int) $expires < time()) {
+            return null;
+        }
+        $expected = substr(hash_hmac('sha256', "mytemp-api|{$role}|{$userId}|{$participantId}|{$expires}", $secret), 0, 40);
+        if (!hash_equals($expected, $signature)) {
+            return null;
+        }
+        if ($role === 'participant' && (int) $participantId <= 0) {
+            return null;
+        }
+        return ['role' => $role, 'user_id' => (int) $userId, 'participant_id' => (int) $participantId];
+    }
+}
+
+if (!function_exists('signed_request_can_access_assessment')) {
+    /**
+     * Whether the signed actor on the request may act on this assessment: admins on any, a
+     * participant (logged in or guest) only on their own.
+     */
+    function signed_request_can_access_assessment($request, $assessment): bool
+    {
+        $actor = $request->actor ?? null;
+        if (empty($actor) || empty($assessment)) {
+            return false;
+        }
+        if ($actor['role'] === 'admin') {
+            return true;
+        }
+        return (int) $assessment->participant_id === (int) $actor['participant_id'];
+    }
+}
+
 if (!function_exists('followup_link_secret')) {
     /**
      * The secret that signs Mailjet follow-up links. Plugin 1 creates and owns it

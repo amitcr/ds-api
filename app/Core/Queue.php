@@ -22,7 +22,8 @@ class Queue
             'job_class' => $jobClass,
             'payload'   => $payload ?: '{}',
             'status'    => 'pending',
-            'created_at'=> Carbon::now(),
+            // The jobs table has no created_at; available_at (now) is when the worker may run it.
+            'available_at' => Carbon::now(),
         ]);
     }
 
@@ -71,6 +72,20 @@ class Queue
         $job->update([
             'status'     => 'failed',
             'failed_at'  => Carbon::now(),
+        ]);
+    }
+
+    /**
+     * Put a job back to run again after $minutes, with an updated payload (e.g. a retry counter).
+     * Used when a report job's source data could not be read.
+     */
+    public function markRetry(JobModel $job, int $minutes, array $payload): void
+    {
+        $job->update([
+            'status'       => 'pending',
+            'payload'      => json_encode($payload) ?: '{}',
+            'available_at' => Carbon::now()->addMinutes(max(1, $minutes)),
+            'reserved_at'  => null,
         ]);
     }
 

@@ -58,6 +58,12 @@ class NeedsAssessmentCompleteController
             return Response::json(['status' => 400, 'message' => 'choices array is required'], 400);
         }
 
+        // Signed request: the assessment must be the actor's and the session the assessment's.
+        $assessment = \App\Models\AssessmentModel::find((int) $assessmentId);
+        if (empty($assessment) || (string) $assessment->session_id !== $sessionId || !signed_request_can_access_assessment($request, $assessment)) {
+            return Response::json(['status' => 403, 'message' => 'Not allowed.'], 403);
+        }
+
         $responses = array_map(function ($choice) {
             return [
                 'choiceId' => (string) ($choice['choiceId'] ?? ''),

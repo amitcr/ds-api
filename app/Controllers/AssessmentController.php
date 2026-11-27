@@ -153,6 +153,11 @@ class AssessmentController
         if (empty($assessment))
             return Response::json(['Invalid Request'], 404);
 
+        // Signed request (SignedRequestMiddleware): admins may update any assessment, a participant
+        // only their own.
+        if (!signed_request_can_access_assessment($request, $assessment))
+            return Response::json(['status' => 403, 'message' => 'Not allowed.'], 403);
+
         if(isset($data->action) && $data->action == "save_needs_assessment_choices"){
             if($assessment->assessment_status == "completed"){
                 return Response::json(['assessment' => $assessment], 200);        
