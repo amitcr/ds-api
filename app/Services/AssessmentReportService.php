@@ -563,6 +563,32 @@ class AssessmentReportService
         }
     }
 
+    /** Report fonts kept in the repo (vendor/ is rebuilt by composer install and would lose them). */
+    const PDF_FONT_DIR = '/api/resources/fonts/pdf/';
+
+    /**
+     * Registers the report fonts (Proxima Nova, Noto Sans JP) from resources/fonts/pdf with html2pdf,
+     * so PDFs no longer depend on font files copied into vendor/tecnickcom/tcpdf/fonts.
+     * Each definition file is its own family, as the templates name them (e.g. proxima_novabold,
+     * notosansjpb); notosansjp also gets notosansjpb as its bold, for font-weight: bold.
+     *
+     * Only fonts the HTML names are registered: tcpdf embeds every registered font, used or not.
+     */
+    public static function registerPdfFonts(Html2Pdf $html2pdf, string $html = ''): void
+    {
+        $dir  = PROJECT_ROOT . self::PDF_FONT_DIR;
+        $used = strtolower($html);
+        foreach (glob($dir . '*.php') ?: [] as $file) {
+            $family = basename($file, '.php');
+            if ($html === '' || preg_match('/font-family\s*:\s*[\'"]?' . preg_quote($family, '/') . '[\'"]?\s*[;,"\'}]/', $used)) {
+                $html2pdf->addFont($family, '', $file);
+            }
+        }
+        if (is_file($dir . 'notosansjpb.php') && ($html === '' || preg_match('/font-family\s*:\s*[\'"]?notosansjp[\'"]?\s*[;,"\'}]/', $used))) {
+            $html2pdf->addFont('notosansjp', 'B', $dir . 'notosansjpb.php');
+        }
+    }
+
     protected function createPDFReportFile(string $filePath = '', string $html = '', array $attributes = []){
         if(empty($filePath) || empty($html) || empty($attributes))
             return false;
@@ -570,6 +596,7 @@ class AssessmentReportService
         // Generate PDF
         $start = microtime(true);
         $html2pdf = new Html2Pdf('P', $attributes['layout'], 'fr', true, 'UTF-8', $attributes['spacing']);
+        self::registerPdfFonts($html2pdf, $html);
         $html2pdf->pdf->SetDisplayMode('fullpage');
         $html2pdf->setTestTdInOnePage(false);
         $html2pdf->writeHTML($html);
