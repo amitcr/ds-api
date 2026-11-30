@@ -4,7 +4,7 @@ Standalone PHP backend + CLI/cron/queue worker. A **hand-rolled Laravel-flavored
 
 - **Coding rules:** [`../../.claude/rules/api.md`](../../.claude/rules/api.md)
 - **Business flags/gates:** [`../../.claude/RULES_AND_FLAGS.md`](../../.claude/RULES_AND_FLAGS.md)
-- **Target PHP 7.4** · scoring is **REST** · `.env`, `vendor/`, `composer.lock` are gitignored (run `composer install`).
+- **Target PHP 8.5** · scoring is **GraphQL only** (`X-Lang` for translated content, pattern titles included) · `.env` and `vendor/` are gitignored, `composer.lock` is tracked (run `composer install`; `--no-dev` on servers).
 
 ## Request lifecycle
 `public/index.php` → `bootstrap.php` (PSR-4 autoload `App\` → `app/`, `.env`) → `DB::init()` + `Mail::init()` → `app/routes.php` (all under `/v1`) → `$router->dispatch()`. Controllers (`app/Controllers/`) → Services (`app/Services/`) → Eloquent Models (`app/Models/`). Middleware: `CorsMiddleware`, `JwtMiddleware` (attaches payload to `$request->tokendata`), `RateLimitMiddleware`.
@@ -22,14 +22,14 @@ public/app.php              # bootstrap for CLI (artisan)
 artisan                     # CLI entry → Console\Kernel
 bootstrap.php               # PROJECT_ROOT + plugin-dir constants, autoload, .env
 composer.json / vendor/     # illuminate/database + http, guzzle, stripe, aws-sdk, mailjet, html2pdf (vendor gitignored)
-.env                        # DB_*, JWT_SECRET, APP_ENV, SCORING_*, mail/AWS/Mailjet (gitignored)
-config/                     # app.php, database.php, mailer.php, scoring.php (each returns array from getenv())
+.env                        # DB_*, JWT_SECRET, APP_ENV, GRAPHQL_*, mail/AWS/Mailjet (gitignored)
+config/                     # app.php, database.php, mailer.php, graphql.php (each returns array from getenv())
 app/
   routes.php                # all routes, under /v1
   Core/                     # Router, Request, Response, DB, Queue, Config, Logger, CronKernel, Schedule, ScheduleTask,
                             #   CronExpression, CommandInterface, JobInterface, Controller, JsonToObjectCast, Mail/
-  Controllers/              # HTTP controllers + ScoringEngine/ (REST proxies to the external scoring engine)
-  Services/                 # business services; Api/ (scoring REST clients over Http/BaseHttpService), Mailjet/
+  Controllers/              # HTTP controllers + ScoringEngine/ (the routed self/needs-assessment endpoints, over GraphQL)
+  Services/                 # business services; Api/ (scoring-engine GraphQL services; Http/BaseHttpService holds the BaseGraphQLService client), Mailjet/
   Models/                   # Eloquent models (extend BaseModel) — see mapping below
   Middleware/               # Cors, Jwt, RateLimit
   Jobs/                     # GenerateReportJob, SendEmailJob (queue payloads)
