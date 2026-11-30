@@ -9,9 +9,6 @@ use App\Models\AssessmentRelationshipModel;
 use App\Services\Api\SelfAssessmentResultsService;
 use App\Services\Api\SelfAssessmentResponsesService;
 use App\Services\Api\SelfAssessmentChoicesService;
-use App\Services\Api\SelfAssessmentPatternsService;
-use App\Services\Api\NeedsAssessmentResponsesService;
-use App\Services\Api\NeedsAssessmentChoicesService;
 use App\Services\Api\ParticipantSessionsService;
 use App\Core\Mail\Mail;
 use App\Core\Logger;
@@ -28,18 +25,12 @@ class AssessmentReportService
     protected $selfAssessmentResultsService;
     protected $selfAssessmentResponsesService;
     protected $selfAssessmentChoicesService;
-    protected $selfAssessmentPatternsService;
-    protected $needsAssessmentResponsesService;
-    protected $needsAssessmentChoicesService;
     protected $participantSessionsService;
 
     public function __construct(){
         $this->selfAssessmentResultsService = new SelfAssessmentResultsService();
         $this->selfAssessmentResponsesService = new SelfAssessmentResponsesService();
         $this->selfAssessmentChoicesService = new SelfAssessmentChoicesService();
-        $this->selfAssessmentPatternsService = new SelfAssessmentPatternsService();
-        $this->needsAssessmentResponsesService = new NeedsAssessmentResponsesService();
-        $this->needsAssessmentChoicesService = new NeedsAssessmentChoicesService();
         $this->participantSessionsService = new ParticipantSessionsService();
     }
 
@@ -115,14 +106,17 @@ class AssessmentReportService
             if(get_assessment_chart_image($assessment->assessment_id, '', '', $override, $reviewVersion) && get_assessment_chart_image($assessment->assessment_id, 'single', '', $override, $reviewVersion)){
                 Logger::info('Generating Assessment Report for '.$assessment->assessment_id);
 
-                // DS-only: the report language, which selects the template and drives the
-                // translated-pattern lookup below. FT is English-only and has neither.
+                // DS-only: the report language. It selects the template and is sent as X-Lang, so the
+                // snapshot's survey text, choices and pattern titles come back in that language.
                 $assessmentRelationship = AssessmentRelationshipModel::where(['assessment_id' => $assessment->assessment_id])->first();
                 $lang = !empty($assessmentRelationship) ? $assessmentRelationship->lang : 'en';
 
                 // Single GraphQL snapshot replaces all previous multi-step fetches.
-                $snapshot = $this->participantSessionsService->getPDFReportSnapshot($assessment->session_id);
-                if (empty($snapshot)) {
+                $snapshot = $this->participantSessionsService->setLang($lang)->getPDFReportSnapshot($assessment->session_id);
+                // The file name and the (English-only) manager report use English titles: for any other
+                // language fetch the English snapshot as well.
+                $englishSnapshot = (empty($lang) || $lang === 'en' || empty($snapshot)) ? $snapshot : $this->participantSessionsService->setLang('en')->getPDFReportSnapshot($assessment->session_id);
+                if (empty($snapshot) || empty($englishSnapshot)) {
                     Logger::info('Failed to fetch PDF report snapshot for assessment ' . $assessment->assessment_id);
                     // A queued job is retried later instead of finishing without a PDF. The scheduled
                     // bulk run just moves on: its next run picks the assessment up again.
@@ -134,107 +128,15 @@ class AssessmentReportService
 
                 $assessmentResults = $snapshot->selfAssessmentResults->data[0] ?? null;
 
-                // File name: {id}-{Pattern-Title}-{First-Last}-{date}[-v{n}].pdf. Built BEFORE the
-                // Japanese title swap below, so it always carries the English pattern title (owner
-                // decision; revisit once the engine supplies Japanese pattern titles).
-                $patternTitle = ReportFileService::patternTitle($assessmentResults, $override, $coach_override_id);
+                // File name: {id}-{Pattern-Title}-{First-Last}-{date}[-v{n}].pdf, always with the
+                // English pattern title (owner decision), taken from the English snapshot.
+                $englishResults = $englishSnapshot->selfAssessmentResults->data[0] ?? null;
+                $patternTitle = ReportFileService::patternTitle($englishResults, $override, $coach_override_id);
                 if ($patternTitle === '') {
                     Logger::info('No pattern title for assessment '.$assessment->assessment_id.'; the report name will not include it.');
                 }
                 $personalReportName = ReportFileService::buildName($assessment, $patternTitle, ($override && !empty($reviewVersion)) ? $reviewVersion : null, false);
                 $personalFilePath   = ReportFileService::pdfDir($override) . $personalReportName;
-
-                // DS-only: translate archetype/pattern titles for non-English reports. The scoring
-                // engine exposes no translation for pattern titles, so they are mapped locally
-                // against the pattern set.
-                // NOTE: this needs $assessmentResults->graderId, which the snapshot query does not
-                // request — ja titles currently fall back to English. Tracked to fix separately.
-                if($lang != 'en'){
-                    // Get English patterns (base set to map IDs)
-                    $englishPatterns = $this->selfAssessmentPatternsService->list([
-                        'graderId' => $assessmentResults->graderId ?? '',
-                        'lang'     => 'en'
-                    ]);
-
-                    // Build title → ID map
-                    $patternMap = [];
-                    if (!empty($englishPatterns->data)) {
-                        foreach ($englishPatterns->data as $pattern) {
-                            $patternMap[trimAndLowerString($pattern->title)] = $pattern->id;
-                        }
-                    }
-
-                    // Collect all titles we need translations for
-                    $titlesToTranslate = [
-                        $assessmentResults->preferencePatternTitle ?? '',
-                        $assessmentResults->socialPatternTitle ?? '',
-                        $assessmentResults->historicalPatternTitle ?? '',
-                    ];
-
-                    if (!empty($assessmentResults->coachOverrides[0]->patternTitle)) {
-                        $titlesToTranslate[] = $assessmentResults->coachOverrides[0]->patternTitle;
-                    }
-
-                    // Extract IDs
-                    $requiredIds = [];
-                    foreach ($titlesToTranslate as $title) {
-                        $titleKey = trimAndLowerString($title);
-                        if (isset($patternMap[$titleKey])) {
-                            $requiredIds[] = $patternMap[$titleKey];
-                        }
-                    }
-
-                    // Only fetch translated patterns if lang ≠ en
-                    $translatedPatterns = [];
-                    if (!empty($requiredIds)) {
-                        $translatedPatterns = $this->selfAssessmentPatternsService->list([
-                            'graderId' => $assessmentResults->graderId ?? '',
-                            'id[$in]'  => $requiredIds,
-                            'lang'     => $lang
-                        ]);
-                    }
-
-                    // Translated titles are best-effort, not a precondition for the report. The
-                    // scoring engine still returns English titles for every requested language
-                    // (raised with the engine team), and the snapshot query omits graderId, so
-                    // this lookup usually comes back empty. Everything else about the report is
-                    // correct in the target language, so fall through with the English titles
-                    // rather than abandoning the PDF — an empty map simply leaves the titles as
-                    // they are below.
-                    if(empty($translatedPatterns->data)){
-                        Logger::info("No '{$lang}' pattern titles available for assessment_id: ".$assessment->assessment_id." - rendering with English titles.");
-                        $translatedPatterns = (object) ['data' => []];
-                    }
-
-                    // Build ID → translated title map
-                    $translatedMap = [];
-                    foreach ($translatedPatterns->data as $tp) {
-                        $translatedMap[$tp->id] = $tp->title;
-                    }
-
-                    // Replace values in results
-                    foreach ($titlesToTranslate as $title) {
-                        $titleKey = trimAndLowerString($title);
-                        if (isset($patternMap[$titleKey])) {
-                            $id = $patternMap[$titleKey];
-                            if (isset($translatedMap[$id])) {
-                                if ($titleKey === trimAndLowerString($assessmentResults->preferencePatternTitle)) {
-                                    $assessmentResults->preferencePatternTitle = $translatedMap[$id];
-                                }
-                                if ($titleKey === trimAndLowerString($assessmentResults->socialPatternTitle)) {
-                                    $assessmentResults->socialPatternTitle = $translatedMap[$id];
-                                }
-                                if ($titleKey === trimAndLowerString($assessmentResults->historicalPatternTitle)) {
-                                    $assessmentResults->historicalPatternTitle = $translatedMap[$id];
-                                }
-                                if (!empty($assessmentResults->coachOverrides[0]->patternTitle) &&
-                                    $titleKey === trimAndLowerString($assessmentResults->coachOverrides[0]->patternTitle)) {
-                                    $assessmentResults->coachOverrides[0]->patternTitle = $translatedMap[$id];
-                                }
-                            }
-                        }
-                    }
-                }
 
                 // --- Page 28: Self Assessment Choices ---
                 $dMostChoices  = $iMostChoices  = $sMostChoices  = $cMostChoices  = [];
@@ -330,7 +232,7 @@ class AssessmentReportService
                             Logger::info("Genrating Assessment Manager Report ");
 
                             // Single source of manager-report generation (also used by GenerateManagerReportJob).
-                            $managerResult = $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot, $regenerate);
+                            $managerResult = $this->generateManagerReport($assessment, $override, $reviewRow, $englishSnapshot, $regenerate);
                             if (is_array($managerResult)) {
                                 $managerReportName = $managerResult['name'];
                                 $managerFilePath   = $managerResult['path'];
@@ -391,7 +293,7 @@ class AssessmentReportService
                     && ! empty($assessment->details->manager_report_enabled) ){
 
                     Logger::info("Genrating Assessment Manager Report (enabled on demand, no coupon)");
-                    $this->generateManagerReport($assessment, $override, $reviewRow, $snapshot, $regenerate);
+                    $this->generateManagerReport($assessment, $override, $reviewRow, $englishSnapshot, $regenerate);
                 }
 
                 if(!$override && !$suppressEmails){
@@ -496,7 +398,8 @@ class AssessmentReportService
 
         // Fetch the snapshot if the caller didn't pass one (e.g. the on-demand job).
         if (empty($snapshot)) {
-            $snapshot = $this->participantSessionsService->getPDFReportSnapshot($assessment->session_id);
+            // The manager report is English-only.
+            $snapshot = $this->participantSessionsService->setLang('en')->getPDFReportSnapshot($assessment->session_id);
         }
         if (empty($snapshot)) {
             Logger::info('Manager report generation: failed to fetch snapshot for assessment ' . $assessment->assessment_id);
@@ -605,27 +508,5 @@ class AssessmentReportService
         $html2pdf->output($filePath, 'F'); // 'F' = Save to file
         Logger::info("Output writing took " . (microtime(true) - $start) . " sec (total)");
         return true;
-    }
-
-    protected function fetchNeedsAssessmentChoices($assessment, $lang = 'en'){
-        $needsChoicesResponse = $this->needsAssessmentResponsesService->list(['participantSessionId' => $assessment->session_id]);
-        if(!isset($needsChoicesResponse->data) || empty($needsChoicesResponse->data)){
-            return;
-        }
-        $queryParams = ["surveyId=".$assessment->needs_survey_id, "lang=".$lang];
-        foreach($needsChoicesResponse->data as $index=>$choicedata){
-            $queryParams[] = 'id[$in]='.$choicedata->choiceId;
-        }
-
-        if(empty($queryParams)){
-            return;
-        }
-
-        $needsAssessmentChoices = $this->needsAssessmentChoicesService->listByQueryParams( $queryParams );
-        if(!isset($needsAssessmentChoices->data) || empty($needsAssessmentChoices->data)){                    
-            return;
-        }
-
-        return $needsAssessmentChoices;
     }
 }
