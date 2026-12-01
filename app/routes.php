@@ -25,9 +25,8 @@ $router->group(['prefix' => '/v1', 'middleware' => [CorsMiddleware::class]], fun
     // GET /api/v1/health
     $r->get('/health', [HealthController::class, 'index'], [RateLimitMiddleware::class]);
 
-    // Emailed report links: no login, the token in the link is checked.
+    // Report links (emails, dashboards): no login, the token in the link is checked. Links never expire.
     $r->get('/reports/download', [ReportDownloadController::class, 'download'], [RateLimitMiddleware::class]);
-    $r->post('/reports/renew', [ReportDownloadController::class, 'renew'], [RateLimitMiddleware::class]);
 
     // Stripe webhook (refunds, disputes): no login, the signature is checked.
     $r->post('/webhooks/stripe', [StripeWebhookController::class, 'handle'], [RateLimitMiddleware::class]);
