@@ -163,6 +163,35 @@ class ParticipantSessionsService extends BaseHttpService
      * @param string $sessionId Remote participant session UUID.
      * @return object|null
      */
+    /**
+     * The participant's pattern title and ranked temperaments (plus any coach override),
+     * without the ratings and responses the report needs. Used by webhooks.
+     *
+     * @param string $sessionId Remote participant session UUID.
+     * @return object|null The first self-assessment result, or null when there is none / on error.
+     */
+    public function getResultSummary(string $sessionId): ?object
+    {
+        $gql = 'query GetResultSummary($id: ID!) {
+            getParticipantSession(id: $id) {
+                selfAssessmentResults {
+                    data {
+                        preferenceRankedTemperaments
+                        preferencePatternTitle
+                        coachOverrides {
+                            patternTitle
+                            rankedTemperaments
+                        }
+                    }
+                }
+            }
+        }';
+
+        $res = $this->graphqlClient->graphql($gql, ['id' => $sessionId]);
+
+        return $res->getParticipantSession->selfAssessmentResults->data[0] ?? null;
+    }
+
     public function getPDFReportSnapshot(string $sessionId): ?object
     {
         $gql = 'query GetPDFReportSnapshot($id: ID!) {

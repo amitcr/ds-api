@@ -5,6 +5,7 @@ use App\Core\CommandInterface;
 use App\Core\Queue;
 use App\Core\ChartImagesMissingException;
 use App\Core\ReportSourceUnavailableException;
+use App\Core\RetryLaterException;
 use App\Core\Mail\Mail;
 use App\Core\Config;
 use App\Core\Logger;
@@ -37,6 +38,10 @@ class QueueWorkerCommand implements CommandInterface
                     // Mark job as completed
                     $queue->markCompleted($job);
                     echo "Job {$job->id} completed.\n";
+                } catch (RetryLaterException $e) {
+                    // The job asked to run again later (e.g. a webhook delivery that failed).
+                    $queue->markRetry($job, $e->minutes, $e->payload);
+                    echo "Job {$job->id} will retry in {$e->minutes} min: {$e->getMessage()}\n";
                 } catch (ChartImagesMissingException $e) {
                     // Not a failure: charts aren't ready. Hold and retry later
                     // (released early when the admin generates the chart).
