@@ -43,6 +43,7 @@ class AssessmentModel extends BaseModel
         'pdf_script',
         'pdf_filename',
         'manager_pdf_filename',
+        'assessment_step',
     ];
 
     protected $casts = [
