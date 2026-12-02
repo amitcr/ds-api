@@ -19,6 +19,7 @@ use App\Console\Commands\ReconcileCredits;
 use App\Console\Commands\ReleaseCommissions;
 use App\Console\Commands\SyncPayPalPayouts;
 use App\Console\Commands\BackfillReportFilenames;
+use App\Console\Commands\BackfillAssessmentStep;
 use App\Console\QueueWorkerCommand;
 
 class Kernel extends CronKernel
@@ -83,6 +84,7 @@ class Kernel extends CronKernel
 
         // One-time backfill (manual run only — intentionally not scheduled).
         $this->register(BackfillReportFilenames::class);
+        $this->register(BackfillAssessmentStep::class);
 
         // QueueWorker can be registered here
         $this->register(QueueWorkerCommand::class);
