@@ -89,7 +89,7 @@ class AssessmentModel extends BaseModel
         return $query->where('needs_assessment_status', 'completed')
             ->where('assessment_status', 'completed')
             ->whereBetween('modified_at', [$start, $end])
-            ->whereNull(DB::raw("JSON_UNQUOTE(JSON_EXTRACT(details, '$.subscribed_at'))"))
+            ->whereNull(DB::raw("JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(details), details, '{}'), '$.subscribed_at'))"))
             ->orderBy('modified_at', 'ASC');
     }
 }

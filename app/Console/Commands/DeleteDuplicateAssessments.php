@@ -11,6 +11,7 @@ use App\Models\AssessmentModel;
 use App\Models\AssessmentPaymentModel;
 use App\Models\ReferralModel;
 use App\Models\UserModel;
+use App\Models\UserMetaModel;
 use App\Core\Logger;
 use App\Core\Config;
 use Carbon\Carbon;
@@ -43,6 +44,7 @@ class DeleteDuplicateAssessments implements CommandInterface
                 DB::transaction(function () use ($participantIds, $userIds, $days) {
                     if($days == 30){
                         UserModel::whereIn('ID', $userIds)->delete();
+                        UserMetaModel::whereIn('user_id', $userIds)->delete();
                     }else {
                         // 2. Bulk delete related data
                         AssessmentRelationshipModel::whereIn('participant_id', $participantIds)->delete();
@@ -55,8 +57,9 @@ class DeleteDuplicateAssessments implements CommandInterface
                         AssessmentModel::whereIn('participant_id', $participantIds)->delete();
                         AssessmentPaymentModel::whereIn('participant_id', $participantIds)->delete();
 
-                        // 3. Delete users
+                        // 3. Delete users and their meta
                         UserModel::whereIn('ID', $userIds)->delete();
+                        UserMetaModel::whereIn('user_id', $userIds)->delete();
 
                         // 4. Delete participants last
                         ParticipantModel::whereIn('participant_id', $participantIds)->delete();
@@ -65,6 +68,17 @@ class DeleteDuplicateAssessments implements CommandInterface
             }
         }
 
+        // Remove referral rows whose assessment no longer exists, whatever removed it (older purges,
+        // manual deletes). The Referrals report joins referrals to assessments, so these rows would
+        // otherwise be counted without an assessment behind them.
+        $prefix           = DB::connection()->getTablePrefix();
+        $referralsTable   = $prefix . (new ReferralModel)->getTable();
+        $assessmentsTable = $prefix . (new AssessmentModel)->getTable();
+        DB::statement(
+            "DELETE r FROM `{$referralsTable}` r
+             LEFT JOIN `{$assessmentsTable}` a ON a.assessment_id = r.assessment_id
+             WHERE r.assessment_id IS NOT NULL AND a.assessment_id IS NULL"
+        );
     }
 
 }
