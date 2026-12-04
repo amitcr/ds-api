@@ -35,7 +35,7 @@ class ValidateCoupons implements CommandInterface
                     $credits_charged = $coupon->mini_usage_limit * abs($coupon->mini_price);
 					$credits_used = $usage_counter * abs($coupon->mini_price);
 					$unused_charges = ($credits_charged - $credits_used);
-                    $notes = 'Credits Reversed to your account after ' . $coupon->coupon_code . ' mini report coupon code has been expired.';
+                    $notes = 'Credits Reversed to your account after ' . $coupon->coupon_code . ' mini report coupon code expired.';
                 }else if($coupon->affiliate_share < 0){
                     $credits_charged = $coupon->usage_limit * abs($coupon->affiliate_share);
                     $credits_used = $usage_counter * abs($coupon->affiliate_share);
@@ -57,7 +57,7 @@ class ValidateCoupons implements CommandInterface
 
             
             if($unused_charges != 0){
-                $notes = !empty($notes) ? $notes : 'Credits Reversed to your account after '.$coupon->coupon_code.' coupon code has been expired.';
+                $notes = !empty($notes) ? $notes : 'Credits Reversed to your account after '.$coupon->coupon_code.' coupon code expired.';
                 $transaction_array = [
                     'amount'    =>  $unused_charges,
                     'transaction_type'  =>  'reversal',
@@ -91,7 +91,7 @@ class ValidateCoupons implements CommandInterface
                                 'transaction_type'  =>  'reversal',
                                 'transaction_object_type'   =>  'affiliate',
                                 'object_id' =>  $upgradeCoupon->affiliate_id,
-                                'notes' =>  'Credits Reversed to your account after '.$upgradeCoupon->coupon_code.' upgrade coupon code has been expired, added under '.$coupon->coupon_code.' Mini Report Code.',
+                                'notes' =>  'Credits Reversed to your account after '.$upgradeCoupon->coupon_code.' upgrade coupon code expired, added under '.$coupon->coupon_code.' Mini Report Code.',
                                 'status'    =>  'success',
                                 'created_datetime' => Carbon::now()
                             ];

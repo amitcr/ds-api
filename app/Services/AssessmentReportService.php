@@ -229,7 +229,7 @@ class AssessmentReportService
                             || ( ! empty($assessment->details) && ! empty($assessment->details->manager_report_enabled) );
 
                         if($managerReportEnabled){
-                            Logger::info("Genrating Assessment Manager Report ");
+                            Logger::info("Generating Assessment Manager Report ");
 
                             // Single source of manager-report generation (also used by GenerateManagerReportJob).
                             $managerResult = $this->generateManagerReport($assessment, $override, $reviewRow, $englishSnapshot, $regenerate);
@@ -292,7 +292,7 @@ class AssessmentReportService
                     && ! empty($assessment->details)
                     && ! empty($assessment->details->manager_report_enabled) ){
 
-                    Logger::info("Genrating Assessment Manager Report (enabled on demand, no coupon)");
+                    Logger::info("Generating Assessment Manager Report (enabled on demand, no coupon)");
                     $this->generateManagerReport($assessment, $override, $reviewRow, $englishSnapshot, $regenerate);
                 }
 
