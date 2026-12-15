@@ -159,8 +159,15 @@ class BaseGraphQLService
             return null;
         }
 
-        $dropLang = false; // set on UNSUPPORTED_LOCALE so the retry goes out in English
-        $attempt  = 0;
+        $dropLang  = false; // set on UNSUPPORTED_LOCALE so the retry goes out in English
+        $attempt   = 0;
+        $requestId = GraphQLRequestLog::newRequestId();
+        $logEntry  = [
+            'request_id' => $requestId,
+            'url'        => $this->url,
+            'query'      => $query,
+            'variables'  => empty($variables) ? (object) [] : $variables,
+        ];
 
         do {
             $retry   = false;
@@ -170,7 +177,7 @@ class BaseGraphQLService
                 unset($headers['X-Lang']);
             }
 
-            $decoded = $this->send($payload, $headers);
+            $decoded = $this->send($payload, $headers, $logEntry + ['attempt' => $attempt + 1]);
 
             // Transport or decode failure — send() has already set lastError.
             if ($decoded === null) {
@@ -286,11 +293,12 @@ class BaseGraphQLService
     /**
      * Performs one HTTP round trip and decodes the body.
      *
-     * @param  string                $payload JSON request body.
-     * @param  array<string, string> $headers Header map for this attempt.
-     * @return object|null                    Decoded envelope, or null on transport/decode failure.
+     * @param  string                $payload  JSON request body.
+     * @param  array<string, string> $headers  Header map for this attempt.
+     * @param  array<string, mixed>  $logEntry Request details for GraphQLRequestLog.
+     * @return object|null                     Decoded envelope, or null on transport/decode failure.
      */
-    private function send(string $payload, array $headers): ?object
+    private function send(string $payload, array $headers, array $logEntry = []): ?object
     {
         $headerLines = array_map(
             fn(string $k, string $v): string => "{$k}: {$v}",
@@ -301,17 +309,39 @@ class BaseGraphQLService
         try {
             $ch = curl_init($this->url);
 
+            $responseHeaders = [];
+
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST           => true,
                 CURLOPT_POSTFIELDS     => $payload,
                 CURLOPT_HTTPHEADER     => $headerLines,
                 CURLOPT_TIMEOUT        => 30,
+                CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$responseHeaders): int {
+                    $parts = explode(':', $line, 2);
+                    if (count($parts) === 2) {
+                        $responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+                    }
+                    return strlen($line);
+                },
             ]);
 
-            $body  = curl_exec($ch);
-            $errno = curl_errno($ch);
-            $error = curl_error($ch);
+            $started = microtime(true);
+            $body    = curl_exec($ch);
+            $errno   = curl_errno($ch);
+            $error   = curl_error($ch);
+            $info    = curl_getinfo($ch);
+
+            GraphQLRequestLog::write($logEntry + [
+                'headers'          => $headers,
+                'started'          => $started,
+                'http_status'      => (int) ($info['http_code'] ?? 0),
+                'response_headers' => $responseHeaders,
+                'body'             => $body,
+                'curl_errno'       => $errno,
+                'curl_error'       => $error,
+                'curl_info'        => $info,
+            ]);
 
             if ($errno !== 0) {
                 Logger::error('BaseGraphQLService: cURL transport error', [
