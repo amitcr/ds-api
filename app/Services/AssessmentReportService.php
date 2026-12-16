@@ -473,7 +473,10 @@ class AssessmentReportService
      * Registers the report fonts (Proxima Nova, Noto Sans JP) from resources/fonts/pdf with html2pdf,
      * so PDFs no longer depend on font files copied into vendor/tecnickcom/tcpdf/fonts.
      * Each definition file is its own family, as the templates name them (e.g. proxima_novabold,
-     * notosansjpb); notosansjp also gets notosansjpb as its bold, for font-weight: bold.
+     * notosansjpb). Bold and italic are registered too: <b>, <h1>, font-weight etc. ask tcpdf for the
+     * family's B/I/BI variant, which it would otherwise look for in vendor/ and fail. The path is the
+     * variant's own file name (family + style); when that file doesn't exist (only notosansjp has one,
+     * notosansjpb.php) tcpdf uses the family's regular file from the same folder.
      *
      * Only fonts the HTML names are registered: tcpdf embeds every registered font, used or not.
      */
@@ -485,10 +488,10 @@ class AssessmentReportService
             $family = basename($file, '.php');
             if ($html === '' || preg_match('/font-family\s*:\s*[\'"]?' . preg_quote($family, '/') . '[\'"]?\s*[;,"\'}]/', $used)) {
                 $html2pdf->addFont($family, '', $file);
+                foreach (['B', 'I', 'BI'] as $style) {
+                    $html2pdf->addFont($family, $style, $dir . $family . strtolower($style) . '.php');
+                }
             }
-        }
-        if (is_file($dir . 'notosansjpb.php') && ($html === '' || preg_match('/font-family\s*:\s*[\'"]?notosansjp[\'"]?\s*[;,"\'}]/', $used))) {
-            $html2pdf->addFont('notosansjp', 'B', $dir . 'notosansjpb.php');
         }
     }
 
